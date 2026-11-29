@@ -1,0 +1,1 @@
+Clearer wording while chords are being analysed, with a progress bar.

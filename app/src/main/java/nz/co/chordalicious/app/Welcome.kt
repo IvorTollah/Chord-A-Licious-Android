@@ -32,7 +32,7 @@ private val freeVsPro = listOf(
 )
 
 @Composable
-fun WelcomeScreen(onLogin: () -> Unit) {
+fun WelcomeScreen(onSignup: () -> Unit = {}, onLogin: () -> Unit) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(painterResource(R.drawable.badge), contentDescription = "Chord-A-Licious", modifier = Modifier.size(132.dp))
@@ -56,7 +56,7 @@ fun WelcomeScreen(onLogin: () -> Unit) {
 
         Panel(Modifier.fillMaxWidth()) {
             Text("Free and Pro", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text("Every new account starts with 30 days of Pro. After that, keep Free for as long as you like, or go Pro for NZ$2 a month or NZ$20 a year.", color = Cal.muted, fontSize = 13.sp)
+            Text("Every new account starts with 30 days of Pro. After that, keep Free for as long as you like, or go Pro${if (Store.PRICES.isNotEmpty()) " for " + Store.PRICES else ""}.", color = Cal.muted, fontSize = 13.sp)
             Row(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.weight(2.2f)); Text("Free", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = Cal.muted, textAlign = TextAlign.Center)
                 Text("Pro", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = Cal.steel, textAlign = TextAlign.Center)
@@ -72,9 +72,7 @@ fun WelcomeScreen(onLogin: () -> Unit) {
             Text("Analysing YouTube and Spotify links is available on the website, not in this app.", color = Cal.muted, fontSize = 12.sp)
         }
 
-        Button(modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
-            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/signup?src=android")))
-        }) { Text("Try Pro free for 30 days", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        Button(modifier = Modifier.fillMaxWidth().height(52.dp), onClick = onSignup) { Text("Try Pro free for 30 days", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         OutlinedButton(modifier = Modifier.fillMaxWidth().height(48.dp), onClick = onLogin) { Text("I already have an account — log in") }
         Text("Chord-A-Licious is free, open-source software (GPL-3.0). The chord analysis is provided by the Chord-A-Licious service at chordalicious.co.nz.", color = Cal.muted, fontSize = 11.sp, textAlign = TextAlign.Center)
     }

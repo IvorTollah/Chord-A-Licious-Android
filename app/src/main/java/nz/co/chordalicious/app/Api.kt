@@ -78,6 +78,14 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         if (!me().loggedIn) throw ApiError("Log in failed. Please try again.")
     }
 
+    /** Creates an account from inside the app; the server e-mails a confirmation link. */
+    suspend fun signup(email: String, password: String) = withContext(Dispatchers.IO) {
+        val form = FormBody.Builder().add("email", email).add("password", password).add("agree", "1").add("json", "1").add("src", "android").build()
+        http.newCall(Request.Builder().url("$base/signup").post(form).build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r)
+        }
+    }
+
     suspend fun logout() = withContext(Dispatchers.IO) {
         try { http.newCall(Request.Builder().url("$base/logout").post(FormBody.Builder().build()).build()).execute().close() } catch (_: Exception) {}
         jar.clear()
@@ -271,11 +279,49 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         }
     }
 
+    /** Playlists live on the account (the same ones the website shows). */
+    suspend fun playlists(): Pair<List<PList>, Int> = withContext(Dispatchers.IO) {
+        http.newCall(Request.Builder().url("$base/me/playlists").build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r)
+            val p = JSONObject(r.body!!.string()).optJSONObject("playlists") ?: return@use Pair(emptyList<PList>(), 0)
+            val a = p.optJSONArray("lists") ?: return@use Pair(emptyList<PList>(), 0)
+            val out = (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i); val it = o.optJSONArray("items")
+                PList(o.optString("name"), if (it == null) emptyList() else (0 until it.length()).map { k -> val x = it.getJSONObject(k); PItem(x.optString("id"), x.optString("title"), x.optString("artist")) })
+            }
+            Pair(out, p.optInt("sel", 0))
+        }
+    }
+
+    suspend fun savePlaylists(lists: List<PList>, sel: Int) = withContext(Dispatchers.IO) {
+        val a = org.json.JSONArray()
+        lists.forEach { l -> a.put(JSONObject().put("name", l.name).put("items", org.json.JSONArray().also { arr -> l.items.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist)) } })) }
+        val body = JSONObject().put("lists", a).put("sel", sel).toString().toRequestBody("application/json".toMediaType())
+        http.newCall(Request.Builder().url("$base/me/playlists").put(body).build()).execute().use { r -> if (!r.isSuccessful) throw detail(r) }
+    }
+
     suspend fun openFavourite(id: String): Song = withContext(Dispatchers.IO) {
         http.newCall(Request.Builder().url("$base/favourites/$id").build()).execute().use { r ->
             if (!r.isSuccessful) throw detail(r)
             val j = JSONObject(r.body!!.string())
             parse(j).copy(favId = id, favCat = j.optString("category"))
+        }
+    }
+
+    /** A shareable web link (https://chordalicious.co.nz/s/...) for one of the person's Favourites. Chords only, or the YouTube link if it has one. */
+    suspend fun makeLink(favId: String): String = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("own", false).toString().toRequestBody("application/json".toMediaType())
+        http.newCall(Request.Builder().url("$base/favourites/$favId/link").post(body).build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r)
+            JSONObject(r.body!!.string()).getString("url")
+        }
+    }
+
+    /** Opens a song somebody shared with a link. */
+    suspend fun openLink(code: String): Song = withContext(Dispatchers.IO) {
+        http.newCall(Request.Builder().url("$base/link/" + java.net.URLEncoder.encode(code, "UTF-8")).build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r)
+            parse(JSONObject(r.body!!.string()))
         }
     }
 
@@ -337,6 +383,22 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         http.newCall(Request.Builder().url("$base/mobile/handoff").post(body).build()).execute().use { r ->
             if (!r.isSuccessful) throw detail(r)
             JSONObject(r.body!!.string()).getString("url")
+        }
+    }
+
+    /** Google Play build: hands a Play purchase token to the server, which checks it with Google and switches Pro on. */
+    suspend fun playVerify(product: String, token: String) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("product", product).put("token", token).toString().toRequestBody("application/json".toMediaType())
+        http.newCall(Request.Builder().url("$base/mobile/play/verify").post(body).build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r)
+        }
+    }
+
+    /** A link the Chromecast can play without signing in (the server signs it for 8 hours). */
+    suspend fun castAudioLink(audioId: String, shift: Int): String = withContext(Dispatchers.IO) {
+        http.newCall(Request.Builder().url("$base/cast-audio-link?audio_id=${java.net.URLEncoder.encode(audioId, "UTF-8")}&shift=$shift").build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r)
+            base + JSONObject(r.body!!.string()).getString("url")
         }
     }
 

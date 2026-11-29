@@ -17,6 +17,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Shared song links open in the app -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="chordalicious.co.nz" android:pathPrefix="/s/" />
+            </intent-filter>
             <!-- Stripe checkout in the browser hands the user back here -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

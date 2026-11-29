@@ -599,34 +599,56 @@ fun planShapes(labels: List<String>, phrasing: Phrasing, tuning: String, inst: S
         all.filter { spanOf(it.shape) < 3 }.ifEmpty { all }
     }
     val low = if (inst == "Keys") 0.004 else 0.3
-    val layers = ArrayList<Layer>(); var prev: Layer? = null
-    for ((bi, name) in labels.withIndex()) {
-        if (name.isBlank() || name == "N.C.") continue
-        val pin = pinned(bi)                                                       // a fingering the player chose is fixed; the others plan around it
-        val cs = if (pin != null) listOf(Cand(pin, 0.0)) else cands(name); if (cs.isEmpty()) continue
-        val st = cs.map { stats(it.shape) }
-        val cost = DoubleArray(cs.size); val back = IntArray(cs.size) { -1 }
-        for (j in cs.indices) {
-            var unary = low * st[j][1] + 0.9 * cs[j].q                              // a little for sitting high on the neck, more for the awkward fingerings
-            // Barre phrasing: barre chords are hard to hold past the 7th fret, so any shape up there costs extra and the opening chord is pushed hard below it (same rule as the website)
-            if (phrasing == Phrasing.Barre && inst != "Keys" && pin == null && st[j][0] > 7.0) unary += 2.5 + (if (prev == null) 10.0 else 0.0)
-            var best = 0.0; var bk = -1
-            val p = prev
-            if (p != null) {
-                best = Double.MAX_VALUE
-                for (i in p.cands.indices) {
-                    val d = Math.abs(p.st[i][1] - st[j][1]) + 0.5 * Math.abs(p.st[i][0] - st[j][0])
-                    val c = p.cost[i] + d + 0.15 * d * d      // a long jump costs more than the same distance in small steps
-                    if (c < best - 1e-9) { best = c; bk = i }
+    // Repeated chords keep the same shape (as on the website): pass 1 is the shortest-hop route; the shape a chord uses most becomes its
+    // home, and pass 2 charges a repeat penalty (about a three or four fret move) for any other shape of that chord.
+    val repeatPen = 4.0
+    fun sig(s: Shape) = (if (s.keys) "k" else "f") + s.frets.joinToString(",")
+    fun run(homes: Map<String, String>?): ArrayList<Layer> {
+        val layers = ArrayList<Layer>(); var prev: Layer? = null
+        for ((bi, name) in labels.withIndex()) {
+            if (name.isBlank() || name == "N.C.") continue
+            val pin = pinned(bi)                                                   // a fingering the player chose is fixed; the others plan around it
+            val cs = if (pin != null) listOf(Cand(pin, 0.0)) else cands(name); if (cs.isEmpty()) continue
+            val st = cs.map { stats(it.shape) }
+            val home = if (pin == null) homes?.get(name) else null
+            val cost = DoubleArray(cs.size); val back = IntArray(cs.size) { -1 }
+            for (j in cs.indices) {
+                var unary = low * st[j][1] + 0.9 * cs[j].q                          // a little for sitting high on the neck, more for the awkward fingerings
+                if (home != null && sig(cs[j].shape) != home) unary += repeatPen
+                // Barre phrasing: barre chords are hard to hold past the 7th fret, so any shape up there costs extra and the opening chord is pushed hard below it (same rule as the website)
+                if (phrasing == Phrasing.Barre && inst != "Keys" && pin == null && st[j][0] > 7.0) unary += 2.5 + (if (prev == null) 10.0 else 0.0)
+                var best = 0.0; var bk = -1
+                val p = prev
+                if (p != null) {
+                    best = Double.MAX_VALUE
+                    for (i in p.cands.indices) {
+                        val d = Math.abs(p.st[i][1] - st[j][1]) + 0.5 * Math.abs(p.st[i][0] - st[j][0])
+                        val c = p.cost[i] + d + 0.15 * d * d      // a long jump costs more than the same distance in small steps
+                        if (c < best - 1e-9) { best = c; bk = i }
+                    }
                 }
+                cost[j] = best + unary; back[j] = bk
             }
-            cost[j] = best + unary; back[j] = bk
+            val l = Layer(bi, cs, st, cost, back); layers += l; prev = l
         }
-        val l = Layer(bi, cs, st, cost, back); layers += l; prev = l
+        return layers
     }
-    if (layers.isEmpty()) return out
-    val last = layers.last()
-    var j = last.cost.indices.minByOrNull { last.cost[it] } ?: 0
-    for (li in layers.indices.reversed()) { val l = layers[li]; out[l.bar] = l.cands[j].shape; j = l.back[j]; if (j < 0) j = 0 }
+    fun picks(layers: List<Layer>): IntArray {
+        val res = IntArray(layers.size)
+        val last = layers.last()
+        var j = last.cost.indices.minByOrNull { last.cost[it] } ?: 0
+        for (li in layers.indices.reversed()) { res[li] = j; j = layers[li].back[j]; if (j < 0) j = 0 }
+        return res
+    }
+    val first = run(null)
+    if (first.isEmpty()) return out
+    val p1 = picks(first)
+    val tally = HashMap<String, HashMap<String, Int>>()
+    for ((li, l) in first.withIndex()) { if (pinned(l.bar) != null) continue; val t = tally.getOrPut(labels[l.bar]) { HashMap() }; val k = sig(l.cands[p1[li]].shape); t[k] = (t[k] ?: 0) + 1 }
+    val homes = HashMap<String, String>()
+    for ((name, t) in tally) homes[name] = t.maxByOrNull { it.value }!!.key
+    val layers = run(homes)
+    val p2 = picks(layers)
+    for (li in layers.indices) out[layers[li].bar] = layers[li].cands[p2[li]].shape
     return out
 }

@@ -1,0 +1,1 @@
+Song screen is tidier: minimise arrow on the control panel, smaller Volume and Tempo controls, waveform removed. Favourites, Playlists and Open File buttons at the top. Back from Favourites or Playlists returns to the song.

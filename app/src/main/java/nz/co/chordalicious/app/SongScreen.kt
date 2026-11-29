@@ -70,7 +70,7 @@ private class Slice(val name: String, val secs: Double, val plays: Int, val colo
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
+fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, onHome: (String) -> Unit = {}, holdPlayback: Boolean = false, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // "Add chords" shares one measure out between several chords: original bar index -> the chords (un-transposed) now in it
@@ -117,7 +117,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
     var countBeats by remember { mutableIntStateOf(4) }       // 1..12
     var detailed by remember { mutableStateOf(false) }
     var simplify by remember { mutableStateOf(!full) }          // Free: always on
-    var hideLyrics by remember { mutableStateOf(false) }
+    var hideLyrics by remember(song.title, song.artist) { mutableStateOf(false) }       // Hide lyrics only lasts for the song it was chosen on
     var favId by remember { mutableStateOf(song.favId) }           // set once this song is one of the person's Favourites
     var favCat by remember { mutableStateOf(song.favCat) }
     var titleOv by remember { mutableStateOf<String?>(null) }
@@ -140,6 +140,8 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
     var buskerShape by remember { mutableIntStateOf(0) }          // the chord shape under the busker grid: 0 = full, 1 = minimised, 2 = removed
     var busker by remember { mutableStateOf(false) }               // Busker mode: just the grid and a control bar
     var muted by remember { mutableStateOf(false) }
+    val castTv = rememberCastTv()                                  // Play build: a Chromecast to show the chords (and play the sound) on a TV; null elsewhere
+    var tvAudio by remember { mutableStateOf(false) }               // the TV is playing the song's sound, so this phone stays quiet
     // metronome (Pro)
     var metroOn by remember { mutableStateOf(false) }
     var metroCustom by remember { mutableStateOf<Int?>(null) }     // null = follow the song's own measures
@@ -219,7 +221,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
         try {
             val path = if (localAudio) song.localAudio else api.downloadAudio(song.audioUrl + if (shift != 0) "?shift=$shift" else "").absolutePath
             val mp = withContext(Dispatchers.IO) { MediaPlayer().apply { setDataSource(path); prepare() } }
-            mp.setOnCompletionListener { playing = false; pos = 0.0; mp.seekTo(0) }
+            mp.setOnCompletionListener { playing = false; pos = 0.0; mp.seekTo(0); queue?.next?.invoke() }
             if (mp.duration > 0) dur = mp.duration / 1000.0
             mp.setVolume(volume, volume)
             if (at > 0) mp.seekTo((at * 1000).toInt())
@@ -239,7 +241,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
             delay(if (loopOn) 40 else 100)
         }
     }
-    LaunchedEffect(muted, volume, player) { val v = if (muted) 0f else volume; try { player?.setVolume(v, v) } catch (_: Exception) {} }
+    LaunchedEffect(muted, volume, player, tvAudio) { val v = if (muted || tvAudio) 0f else volume; try { player?.setVolume(v, v) } catch (_: Exception) {} }
     val view = LocalView.current
     DisposableEffect(busker) { view.keepScreenOn = busker; onDispose { view.keepScreenOn = false } }
 
@@ -288,6 +290,9 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
         Math.ceil((next - pos) * song.bpm / 60.0).toInt().coerceAtLeast(1)
     }
     val lyricNow = if (pos <= 0.0 && !playing) -1 else song.lyrics.indexOfLast { it.t <= pos }
+    val castNames = remember(labelList, capo, shapeNames) { bars.indices.map { shown(it, labelList[it]) } }
+    val castShapes = remember(plan) { plan.toList() }
+    CastSync(castTv, api, song, castNames, castShapes, left, capo, cur, playing, pos, effSpeed, if (hideLyrics) "" else (song.lyrics.getOrNull(lyricNow)?.text ?: ""), shift, localAudio, beatsLeft ?: 0) { tvAudio = it }
 
     fun seek(sec: Double) {
         pos = sec.coerceIn(0.0, dur); player?.seekTo((pos * 1000).toInt())
@@ -396,6 +401,9 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
         }
     }
 
+    LaunchedEffect(holdPlayback) { if (holdPlayback && playing) togglePlay() }                  // Favourites or Playlists is open over this screen: stop the music
+    var autoStarted by remember { mutableStateOf(false) }
+    LaunchedEffect(player) { if (queue != null && player != null && !autoStarted) { autoStarted = true; togglePlay() } }          // a playlist plays each song straight away
     val headerBlock: @Composable (Boolean) -> Unit = { compact ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 art?.let { Image(it.asImageBitmap(), "Album art", Modifier.size(if (compact) 32.dp else 38.dp).clip(RoundedCornerShape(8.dp)).clickable { artBig = true }) }
@@ -403,7 +411,23 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
                     Text(titleOv ?: song.title, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     if (song.artist.isNotBlank()) Text(song.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1)
                 }
-                if (keyNow.isNotBlank()) KeyBadge(keyNow, keyChanged)
+                // the key now lives in the Options sheet: here, quick ways to another song
+                val tb = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF16233A)).border(1.dp, Cal.border, RoundedCornerShape(10.dp))
+                Box(tb.clickable { onHome("favs") }, Alignment.Center) { SvgIcon(ICON_STAR, 24f, 24f, 22.dp) }
+                Box(tb.clickable { onHome("playlists") }, Alignment.Center) { Text("♫", color = Color(0xFFF1F5F9), fontSize = 20.sp) }
+                Box(tb.clickable { onHome("file") }, Alignment.Center) { FolderGlyph(Color(0xFFF1F5F9), 22.dp) }
+                Box(tb.clickable {
+                    if (favId.isEmpty()) { note = "Save this song to Favourites first, then you can share it." }
+                    else scope.launch {
+                        try {
+                            val url = api.makeLink(favId)
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(android.content.Intent.EXTRA_SUBJECT, (titleOv ?: song.title) + " on Chord-A-Licious")
+                                .putExtra(android.content.Intent.EXTRA_TEXT, "Play along with the chords for " + (titleOv ?: song.title) + (if (song.artist.isNotBlank()) " by " + song.artist else "") + ": " + url)
+                            ctx.startActivity(android.content.Intent.createChooser(send, "Share this song").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (e: ApiError) { note = e.msg } catch (e: Exception) { note = "Couldn't make a share link: " + (e.message ?: e.javaClass.simpleName) }
+                    }
+                }, Alignment.Center) { Text("↗", color = Color(0xFFF1F5F9), fontSize = 20.sp) }
             }
     }
     val lyricsBlock: @Composable (Boolean, Boolean) -> Unit = { compact, fill ->
@@ -418,8 +442,6 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
                 } else Text("No synced lyrics for this song.", color = Cal.muted, fontSize = 13.sp)
             } else if (counting > 0) Text("$counting", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Cal.steel, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             }
-            // open another song, tucked under the key shield
-            ImportFill(onBack, Modifier.width(104.dp).fillMaxHeight())
         }
     }
     val chordsBlock: @Composable (Boolean) -> Unit = { compact ->
@@ -539,8 +561,18 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
                 }
             }
     }
+    var panelMin by remember { mutableStateOf(false) }                 // the control panel folded down to one row, so the chords have the room
     val controlsBlock: @Composable () -> Unit = {
-            Panel(Modifier.fillMaxWidth(), pad = 8.dp, space = 4.dp) {
+            if (panelMin) Panel(Modifier.fillMaxWidth(), pad = 6.dp, space = 2.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val nb = Modifier.height(34.dp)
+                    NavBtn(onClick = { prevBar() }, modifier = nb.weight(1f)) { c -> Text("◀", color = c, fontSize = 14.sp) }
+                    NavBtn(onClick = { togglePlay() }, modifier = nb.weight(2f), enabled = player != null, strong = true) { c -> Text(if (playing) "❚❚" else if (counting > 0) "✕" else "▶", color = c, fontSize = 16.sp) }
+                    NavBtn(onClick = { nextBar() }, modifier = nb.weight(1f)) { c -> Text("▶", color = c, fontSize = 14.sp) }
+                    Text("${clock(pos)} / ${clock(dur)}", color = Cal.muted, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
+                    NavBtn(onClick = { panelMin = false }, modifier = Modifier.size(34.dp), padH = 0.dp) { c -> Text("▴", color = c, fontSize = 16.sp) }
+                }
+            } else Panel(Modifier.fillMaxWidth(), pad = 8.dp, space = 4.dp) {
                 note?.let { Text(it, color = if (it.startsWith("Now tap")) Color(0xFFFBBF24) else Cal.bad, fontSize = 12.sp, modifier = Modifier.clickable { note = null }) }
                 audioMsg?.takeIf { !(it.startsWith("Shifting") || it.startsWith("Loading")) }?.let { Text(it, color = Cal.muted, fontSize = 12.sp) }
                 if (song.audioUrl.isBlank() && song.linkUrl.isNotBlank()) {
@@ -549,17 +581,17 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
                 }
                 if (loopArmed && note == null) Text("Drag across the measures to loop them, or tap the first and the last.", color = Color(0xFFFBBF24), fontSize = 12.sp)
                 val pillB = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF1F5F9), Color(0xFF8A99B0), Color(0xFFE2E8F0)))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).border(1.dp, pillB, RoundedCornerShape(22.dp)).padding(start = 24.dp, end = 24.dp, top = 3.dp, bottom = 4.dp)) {
-                        Text("Volume", fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
-                        SilverProgress(volume, { volume = it; player?.setVolume(it, it) }, {}, Modifier.height(22.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).height(24.dp).border(1.dp, pillB, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Vol", fontWeight = FontWeight.SemiBold, fontSize = 9.sp)
+                        SilverProgress(volume, { volume = it; player?.setVolume(it, it) }, {}, Modifier.weight(1f).height(14.dp))
                     }
-                    Column(Modifier.weight(1f).border(1.dp, pillB, RoundedCornerShape(22.dp)).padding(start = 24.dp, end = 24.dp, top = 3.dp, bottom = 4.dp)) {
-                        Row { Text("Tempo", fontWeight = FontWeight.SemiBold, fontSize = 10.sp); Spacer(Modifier.weight(1f)); Text("${(speed * 100).toInt()}%", color = Cal.steel, fontSize = 10.sp) }
-                        SilverProgress(((speed - 0.5f) / 0.75f).coerceIn(0f, 1f), { speed = (Math.round((0.5f + it * 0.75f) * 20) / 20f); if (playing) applySpeed() }, {}, Modifier.height(22.dp))
+                    Row(Modifier.weight(1f).height(24.dp).border(1.dp, pillB, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Tempo ${(speed * 100).toInt()}%", fontWeight = FontWeight.SemiBold, fontSize = 9.sp, maxLines = 1)
+                        SilverProgress(((speed - 0.5f) / 0.75f).coerceIn(0f, 1f), { speed = (Math.round((0.5f + it * 0.75f) * 20) / 20f); if (playing) applySpeed() }, {}, Modifier.weight(1f).height(14.dp))
                     }
+                    NavBtn(onClick = { panelMin = true }, modifier = Modifier.size(30.dp), padH = 0.dp) { c -> Text("▾", color = c, fontSize = 16.sp) }
                 }
-                Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                     val nb = Modifier.height(36.dp)
                     NavBtn(onClick = { seek(0.0) }, modifier = nb.weight(1f)) { c -> Text("⏮", color = c, fontSize = 15.sp) }
@@ -576,11 +608,15 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
                     val sm = Modifier.height(30.dp)
                     NavBtn(onClick = { toggleLoop() }, modifier = sm, active = if (loopLive) Color(0xFFFBBF24) else null, padH = 12.dp) { c ->
                         Text(if (loopOn) "Loop ✕" else if (loopArmed) "Pick…" else "Loop" + if (!full) " 🔒" else "", color = c, fontSize = 12.sp) }
+                    CastButton(castTv, sm)
                     NavBtn(onClick = { loopOn = false; loopArmed = false; loopAnchor = null; loopRange = null; busker = true }, modifier = sm, padH = 12.dp) { c -> Text("Busker", color = c, fontSize = 12.sp) }
                     NavBtn(onClick = { showOptions = true }, modifier = sm, padH = 12.dp) { c -> Text("Options ▲", color = c, fontSize = 12.sp) }
                 }
-                Spacer(Modifier.height(14.dp))
-                Waveform(song.peaks, (pos / dur.coerceAtLeast(1.0)).toFloat(), onChange = { dragging = true; pos = it * dur }, onDone = { dragging = false; seek(pos) }, modifier = Modifier.height(30.dp), enabled = player != null)
+                if (queue != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NavBtn(onClick = { queue.prev() }, modifier = Modifier.height(30.dp), padH = 12.dp) { c -> Text("‹ Prev song", color = c, fontSize = 12.sp) }
+                    Text(queue.label, color = Cal.muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    NavBtn(onClick = { queue.next() }, modifier = Modifier.height(30.dp), padH = 12.dp) { c -> Text("Next song ›", color = c, fontSize = 12.sp) }
+                }
             }
     }
     val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -716,6 +752,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
                 if (speed != 1f) Pill("${(speed * 100).toInt()}%", Cal.steel)
                 if (keyNow.isNotBlank()) Pill("Key $keyNow", if (keyChanged) Color(0xFFFBBF24) else Cal.muted)
                 if (sideBySide) hideBtn(Modifier.height(34.dp))
+                CastButton(castTv, Modifier.height(34.dp))
                 OutlinedButton(onClick = { busker = false }, contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(34.dp)) { Text("✕ Exit") }
             }
         }
@@ -751,10 +788,14 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, onBack: () -> Unit) {
                         NavBtn(onClick = { buskerShape = 2 }, modifier = Modifier.size(34.dp, 30.dp)) { c -> Text("✕", color = c, fontSize = 13.sp) }
                     }
                     if (buskerShape == 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
-                        ChordDiagram(shown(cur, nowLab), shapeAt(cur, nowLab), left, width = nowW, highlight = true, beats = beatsLeft, capo = capo)
+                        Box(Modifier.combinedClickable(onClick = {}, onDoubleClick = { if (!playing) magnify = shown(cur, nowLab) to shapeAt(cur, nowLab) })) {
+                            ChordDiagram(shown(cur, nowLab), shapeAt(cur, nowLab), left, width = nowW, highlight = true, beats = beatsLeft, capo = capo)
+                        }
                         if (ni >= 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("NEXT", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, letterSpacing = 1.sp)
-                            ChordDiagram(shown(ni, label(ni)), shapeAt(ni, label(ni)), left, width = if (side) nextW else 100.dp, capo = capo)
+                            Box(Modifier.combinedClickable(onClick = {}, onDoubleClick = { if (!playing) magnify = shown(ni, label(ni)) to shapeAt(ni, label(ni)) })) {
+                                ChordDiagram(shown(ni, label(ni)), shapeAt(ni, label(ni)), left, width = if (side) nextW else 100.dp, capo = capo)
+                            }
                         }
                     }
                 }

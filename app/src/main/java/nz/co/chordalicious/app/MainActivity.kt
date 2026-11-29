@@ -28,7 +28,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -41,33 +40,85 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 
 class MainActivity : ComponentActivity() {
     private val refresh = mutableIntStateOf(0)
+    private val linkCode = mutableStateOf("")
+    private fun codeOf(i: Intent?): String { val u = i?.data ?: return ""; val seg = u.pathSegments; return if (u.host == "chordalicious.co.nz" && seg.size == 2 && seg[0] == "s") seg[1] else "" }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val api = Api(applicationContext)
-        setContent { CalTheme { Surface(Modifier.fillMaxSize(), color = Cal.bg) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { App(api, refresh.intValue) } } } }
+        linkCode.value = codeOf(intent)
+        setContent { CalTheme { Surface(Modifier.fillMaxSize(), color = Cal.bg) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { App(api, refresh.intValue, linkCode.value) { linkCode.value = "" } } } } }
     }
     // Stripe -> browser -> chordalicious://billing-done lands here: re-check the account.
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); refresh.intValue++ }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); val c = codeOf(intent); if (c.isNotEmpty()) linkCode.value = c else refresh.intValue++ }
 }
 
 @Composable
-fun App(api: Api, refreshTick: Int) {
+fun App(api: Api, refreshTick: Int, linkCode: String = "", onLinkDone: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var me by remember { mutableStateOf<Me?>(null) }
     var song by remember { mutableStateOf<Song?>(null) }
+    var signingUp by remember { mutableStateOf(false) }
     val recents = remember { mutableStateListOf<Song>() }          // songs analysed or opened in this session
     val openSong = { s: Song -> recents.removeAll { it.title == s.title && it.artist == s.artist }; recents.add(0, s); while (recents.size > 8) recents.removeAt(recents.size - 1); song = s }
+    // a playlist that is playing: the songs, and which one is on screen
+    var queue by remember { mutableStateOf<List<PItem>>(emptyList()) }
+    var qIdx by remember { mutableIntStateOf(0) }
+    var homeAction by remember { mutableStateOf("") }                 // set when a song screen sends us to Favourites or to the file picker
+    var overlay by remember { mutableStateOf("") }                    // "favs" or "playlists": shown on top of the song screen
+    var gen by remember { mutableIntStateOf(0) }                      // a new number for every song of a playlist, so each one starts with a fresh song screen
+    var qNote by remember { mutableStateOf<String?>(null) }
+    val goTo: (Int, Int) -> Unit = { start, dir ->
+        scope.launch {
+            var i = start; var skipped = 0
+            while (i in queue.indices) {
+                try {
+                    val s = api.openFavourite(queue[i].id)
+                    if (s.audioUrl.isBlank() && s.localAudio.isBlank()) { skipped++; i += dir; continue }       // nothing to play on this phone (a YouTube-linked song): go on to the next
+                    qIdx = i; gen++; recents.removeAll { it.title == s.title && it.artist == s.artist }; recents.add(0, s); song = s
+                    qNote = if (skipped > 0) "Skipped $skipped song${if (skipped > 1) "s" else ""} with no stored audio." else null
+                    return@launch
+                } catch (e: Exception) { skipped++; i += dir }
+            }
+            if (dir < 0) { qNote = "That's the first song in the playlist."; return@launch }
+            queue = emptyList(); song = null                          // the end of the playlist
+        }
+    }
+    LaunchedEffect(song) { if (song == null) overlay = "" }
+    // a shared song (https://chordalicious.co.nz/s/...) was tapped: open it once the person is signed in
+    val signedIn = me?.loggedIn == true
+    LaunchedEffect(linkCode, signedIn) {
+        if (linkCode.isNotEmpty() && signedIn) {
+            try { val s = api.openLink(linkCode); queue = emptyList(); gen++; overlay = ""; openSong(s) } catch (e: Exception) { qNote = null }
+            onLinkDone()
+        }
+    }
+    val startQueue: (List<PItem>, Int) -> Unit = { items, at -> queue = items; goTo(at, 1) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("app", android.content.Context.MODE_PRIVATE) }
     var welcome by remember { mutableStateOf(!prefs.getBoolean("welcomed", false)) }
     LaunchedEffect(refreshTick) { me = try { api.me() } catch (_: Exception) { Me(false) } }
     when {
         me == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-        !me!!.loggedIn && welcome -> WelcomeScreen { prefs.edit().putBoolean("welcomed", true).apply(); welcome = false }
-        !me!!.loggedIn -> LoginScreen(api, onAbout = { welcome = true }) { scope.launch { me = try { api.me() } catch (_: Exception) { Me(false) } } }
-        song != null -> ResultScreen(api, song!!, full = me!!.full) { song = null }
-        else -> HomeScreen(api, me!!, recents, onSong = openSong, onLogout = { scope.launch { api.logout(); me = Me(false) } })
+        !me!!.loggedIn && welcome -> WelcomeScreen(onSignup = { prefs.edit().putBoolean("welcomed", true).apply(); welcome = false; signingUp = true }) { prefs.edit().putBoolean("welcomed", true).apply(); welcome = false }
+        !me!!.loggedIn && signingUp -> SignupScreen(api, onBack = { signingUp = false })
+        !me!!.loggedIn -> LoginScreen(api, onAbout = { welcome = true }, onSignup = { signingUp = true }) { scope.launch { me = try { api.me() } catch (_: Exception) { Me(false) } } }
+        song != null -> Box(Modifier.fillMaxSize()) {
+            key(gen) {
+                ResultScreen(api, song!!, full = me!!.full,
+                    queue = if (queue.isEmpty()) null else QueueCtl("Playlist ${qIdx + 1} / ${queue.size}" + (qNote?.let { " · $it" } ?: ""), prev = { goTo(qIdx - 1, -1) }, next = { goTo(qIdx + 1, 1) }),
+                    holdPlayback = overlay.isNotEmpty(),
+                    onHome = { a -> if (a == "file") { homeAction = a; queue = emptyList(); song = null } else overlay = a }) { queue = emptyList(); song = null }
+            }
+            // Favourites and Playlists open over the song screen, so Back returns to the song exactly as it was
+            if (overlay == "favs") Box(Modifier.fillMaxSize().background(Cal.bg)) {
+                FavouritesScreen(api, onOpen = { s -> overlay = ""; queue = emptyList(); gen++; openSong(s) }, onBack = { overlay = "" }, onPlaylists = { overlay = "playlists" })
+            }
+            if (overlay == "playlists") Box(Modifier.fillMaxSize().background(Cal.bg)) {
+                PlaylistsScreen(api, onPlay = { items, i -> overlay = ""; startQueue(items, i) }, onBack = { overlay = "" })
+            }
+        }
+        else -> { SyncPurchases(api) { scope.launch { me = try { api.me() } catch (_: Exception) { me } } }; HomeScreen(api, me!!, recents, onSong = openSong, onLogout = { scope.launch { api.logout(); me = Me(false) } }, onRefresh = { scope.launch { me = try { api.me() } catch (_: Exception) { me } } }, onPlay = startQueue, startAction = homeAction, onStarted = { homeAction = "" }) }
     }
 }
 
@@ -90,7 +141,7 @@ fun Pill(text: String, color: androidx.compose.ui.graphics.Color = Cal.steel, mo
 }
 
 @Composable
-fun LoginScreen(api: Api, onAbout: () -> Unit, onDone: () -> Unit) {
+fun LoginScreen(api: Api, onAbout: () -> Unit, onSignup: () -> Unit = {}, onDone: () -> Unit) {
     val scope = rememberCoroutineScope(); val ctx = androidx.compose.ui.platform.LocalContext.current
     var email by remember { mutableStateOf("") }; var pw by remember { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
@@ -99,34 +150,36 @@ fun LoginScreen(api: Api, onAbout: () -> Unit, onDone: () -> Unit) {
         Spacer(Modifier.height(20.dp))
         Panel(Modifier.fillMaxWidth()) {
             Text("Log in", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(email, { email = it }, label = { Text("E-mail") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(pw, { pw = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            EmailField(email, { email = it }, newAccount = false, modifier = Modifier.fillMaxWidth())
+            PasswordField(pw, { pw = it }, "Password", newAccount = false, modifier = Modifier.fillMaxWidth())
             err?.let { Text(it, color = Cal.bad) }
             Button(enabled = !busy && email.isNotBlank() && pw.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
                 busy = true; err = null
                 scope.launch { try { api.login(email.trim(), pw); onDone() } catch (e: ApiError) { err = e.msg } catch (e: Exception) { err = "Couldn't reach the server." }; busy = false }
             }) { Text(if (busy) "Logging in…" else "Log in") }
         }
-        // Sign-up and password reset stay on the website (e-mail confirmation happens there)
-        TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/signup?src=android"))) }) { Text("Create a free account (30-day Pro trial)") }
+        // Sign-up happens here; password reset stays on the website
+        TextButton(onClick = onSignup) { Text("Create a free account (30-day Pro trial)") }
         TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/forgot"))) }) { Text("Forgot your password?") }
         TextButton(onClick = onAbout) { Text("About Chord-A-Licious") }
     }
 }
 
 @Composable
-fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, onLogout: () -> Unit) {
+fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, onLogout: () -> Unit, onRefresh: () -> Unit = {}, onPlay: (List<PItem>, Int) -> Unit = { _, _ -> }, startAction: String = "", onStarted: () -> Unit = {}) {
     val scope = rememberCoroutineScope(); val ctx = androidx.compose.ui.platform.LocalContext.current
     var busy by remember { mutableStateOf(false) }; var msg by remember { mutableStateOf<String?>(null) }
     var quip by remember { mutableStateOf("") }
     LaunchedEffect(busy) { if (busy) { val order = ROCK_QUIPS.shuffled(); var k = 0; while (true) { quip = order[k++ % order.size]; delay(3200) } } }
     var showFavs by remember { mutableStateOf(false) }
+    var showPlaylists by remember { mutableStateOf(false) }
     var showRec by remember { mutableStateOf(false) }
     // recognise a song playing nearby: listen through the microphone and ask the server's recognition database
     var listening by remember { mutableStateOf(false) }; var heardS by remember { mutableIntStateOf(0) }
     var idJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var retryMsg by remember { mutableStateOf<String?>(null) }        // why recognising failed, with a "Try again?" offer
     fun startRecognise() {
-        msg = null; listening = true; heardS = 0
+        msg = null; retryMsg = null; listening = true; heardS = 0
         idJob = scope.launch {
             var rec: android.media.AudioRecord? = null
             try {
@@ -138,6 +191,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 mic.startRecording()
                 val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(sr / 5 * 2)
                 var nextTry = 6; var working = false; var found: Api.Ident? = null; var failure: String? = null
+                var sawBusy = false; var noNet = false
                 while (found == null && failure == null && out.size() < sr * 2 * 30) {
                     val n = withContext(Dispatchers.IO) { mic.read(buf, 0, buf.size) }
                     if (n > 0) out.write(buf, 0, n)
@@ -145,13 +199,16 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                     if (secs >= nextTry && !working) {
                         nextTry = secs + 4; working = true
                         val snap = out.toByteArray()
-                        launch { try { val h = api.identify(snap); if (h.match) found = h } catch (e: ApiError) { failure = e.msg } catch (_: Exception) {} finally { working = false } }
+                        launch { try { val h = api.identify(snap); if (h.match) found = h else if (h.busy) sawBusy = true; noNet = false } catch (e: ApiError) { failure = e.msg } catch (_: Exception) { noNet = true } finally { working = false } }
                     }
                 }
                 try { mic.stop() } catch (_: Exception) {}
                 val hit = found
                 if (failure != null) msg = failure
-                else if (hit == null) msg = "Couldn't recognise that song. It may not be in the Chord-A-Licious recognition database yet. Try again closer to the music, or without other noise."
+                else if (hit == null) retryMsg =
+                    if (noNet) "Couldn't reach the Chord-A-Licious server. Check your connection and try again."
+                    else if (sawBusy) "The Chord-A-Licious server is busy right now, so your song couldn't be checked. Give it a moment and try again."
+                    else "Couldn't recognise that song. Hold your phone right next to the speaker, away from other noise. It may also not be in the Chord-A-Licious recognition database yet."
                 else {
                     val s = api.liveCacheKey(hit.key, if (hit.key.startsWith("yt:")) "https://www.youtube.com/watch?v=" + hit.key.removePrefix("yt:") else "")
                     if (s == null) msg = "Recognised ${hit.title}, but its saved chords are no longer available." else onSong(s)
@@ -200,8 +257,14 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             }
         }
     }
+    // arriving from a song screen's Favourites or Open File button
+    LaunchedEffect(startAction) {
+        when (startAction) { "favs" -> showFavs = true; "playlists" -> showPlaylists = true; "file" -> if (!busy) pick.launch(arrayOf("audio/*")) }
+        if (startAction.isNotEmpty()) onStarted()
+    }
     if (showRec) { RecordScreen(api, onSong = { showRec = false; onSong(it) }, onBack = { showRec = false }); return }
-    if (showFavs) { FavouritesScreen(api, onOpen = { onSong(it) }, onBack = { showFavs = false }); return }
+    if (showPlaylists) { PlaylistsScreen(api, onPlay = onPlay, onBack = { showPlaylists = false; showFavs = true }); return }
+    if (showFavs) { FavouritesScreen(api, onOpen = { onSong(it) }, onBack = { showFavs = false }, onPlaylists = { showFavs = false; showPlaylists = true }); return }
     hit?.let { h ->
         AlertDialog(onDismissRequest = { hit = null; pendingUri = null; after = null }, containerColor = Cal.panel,
             title = { Text("Already in your Favourites") },
@@ -266,7 +329,12 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         if (listening) ListeningOverlay("Listening to the room… $heardS s\nHold your phone close to the music") {
             idJob?.cancel(); idJob = null; listening = false
         }
-        if (analysing) ListeningOverlay(quip) {
+        retryMsg?.let { why ->
+            AlertDialog(onDismissRequest = { retryMsg = null }, title = { Text("Try again?") }, text = { Text(why) },
+                confirmButton = { TextButton(onClick = { retryMsg = null; if (me.full) startRecognise() }) { Text("Try again") } },
+                dismissButton = { TextButton(onClick = { retryMsg = null }) { Text("Close") } })
+        }
+        if (analysing) ListeningOverlay(quip, analysing = true) {
             api.cancelAnalysis(); analyseJob?.cancel(); analyseJob = null; analysing = false; busy = false; msg = "Cancelled."
         }
         if (plans) PlansDialog(me) { plans = false }
@@ -315,12 +383,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             Panel(Modifier.fillMaxWidth()) {
                 Text("Go Pro", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text("Unlimited songs and every feature.", color = Cal.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((plan, label) in listOf("monthly" to "Monthly", "annual" to "Annual")) Button(onClick = {
-                        scope.launch { try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(api.checkoutUrl(plan)))) } catch (e: ApiError) { msg = e.msg } catch (e: Exception) { msg = "Couldn't start the payment." } }
-                    }) { Text(label) }
-                }
-                Text("Payment is taken securely by Stripe in your browser; you'll come back here when it's done.", fontSize = 12.sp, color = Cal.muted)
+                GoProButtons(api, { msg = it }, { onRefresh() })
             }
         }
         TextButton(onClick = onLogout) { Text("Log out") }
@@ -376,7 +439,7 @@ fun PlansDialog(me: Me, onClose: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Cal.bg).statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
             Text("Free and Pro", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cal.text)
-            Text("Every new account starts with 30 free days of Pro. After that, keep Free for as long as you like, or subscribe to Pro for NZ$2 a month or NZ$20 a year.", color = Cal.muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+            Text("Every new account starts with 30 free days of Pro. After that, keep Free for as long as you like, or subscribe to Pro${if (Store.PRICES.isNotEmpty()) " for " + Store.PRICES else ""}.", color = Cal.muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Spacer(Modifier.weight(1.1f)); Text("Free", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = Cal.muted); Text("Pro", Modifier.weight(1.2f), fontWeight = FontWeight.Bold, color = Cal.good)
             }

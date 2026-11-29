@@ -33,7 +33,7 @@ fun matchFavourite(favs: List<Fav>, title: String, artist: String): Fav? {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit) {
+fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPlaylists: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var favs by remember { mutableStateOf<List<Fav>?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -47,6 +47,7 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹ Back") }
             Text("Favourites", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = onPlaylists) { Text("♫ Playlists") }
         }
         msg?.let { Text(it, color = Cal.bad) }
         when {

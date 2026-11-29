@@ -14,6 +14,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,50 +93,87 @@ fun ChordOfTheMoment(modifier: Modifier = Modifier) {
     }
 }
 
-/** A full-screen "listening" scene: a pulsing badge, dancing equaliser bars and the rock-and-roll quips, with a Cancel button. */
+/** While a song is analysed nothing is heard: a quiet progress bar and how long it takes (the equaliser bars made people expect to hear the song). */
 @Composable
-fun ListeningOverlay(quip: String, onCancel: () -> Unit) {
+private fun AnalysingBar() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        androidx.compose.material3.LinearProgressIndicator(color = Cal.steel, trackColor = Color(0xFF1E293B), modifier = Modifier.width(220.dp))
+        Text("This should take 20–30 seconds", fontSize = 14.sp, color = Cal.muted, textAlign = TextAlign.Center)
+    }
+}
+
+/** A full-screen "listening" scene: a pulsing badge, dancing equaliser bars and the rock-and-roll quips, with a Cancel button.
+ *  Upright it stacks everything in a column; on its side the badge sits on the left and the words, bars and button on the right, so nothing is pushed off the screen. */
+@Composable
+fun ListeningOverlay(quip: String, analysing: Boolean = false, onCancel: () -> Unit) {
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         val t = rememberInfiniteTransition(label = "listen")
         val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "phase")
         val pulse by t.animateFloat(0.9f, 1.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
         val ring by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "ring")
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xF2060B14), Color(0xF20B1D2E), Color(0xF2060B14)))).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Box(Modifier.size(220.dp), Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    for (k in 0..2) {                                   // rings that spread out from the badge and fade
-                        val f = (ring + k / 3f) % 1f
-                        drawCircle((if (k == 1) GREEN else Cal.steel).copy(alpha = (1f - f) * 0.5f), size.minDimension / 2 * (0.5f + 0.5f * f), center, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xF2060B14), Color(0xF20B1D2E), Color(0xF2060B14)))).padding(24.dp)) {
+            if (maxWidth > maxHeight) {
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Box(Modifier.weight(0.8f), Alignment.Center) { ListeningBadge(ring, pulse, 190.dp, 96.dp) }
+                    Column(Modifier.weight(1.4f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(if (analysing) "Analysing chords in the background…" else "Listening to your song…", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(10.dp))
+                        if (analysing) AnalysingBar() else ListeningBars(phase, 56.dp)
+                        Spacer(Modifier.height(10.dp))
+                        Text(quip, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Cal.steel, textAlign = TextAlign.Center, minLines = 2)
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = onCancel, modifier = Modifier.width(180.dp).height(44.dp)) { Text("Cancel", fontSize = 16.sp) }
                     }
                 }
-                Image(painterResource(R.drawable.badge), contentDescription = null, modifier = Modifier.size(112.dp).scale(pulse))
-            }
-            Spacer(Modifier.height(20.dp))
-            Text("Listening to your song…", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(18.dp))
-            Canvas(Modifier.fillMaxWidth().height(96.dp)) {              // an old-school hi-fi graphic equaliser: stacked silver segments, each column dancing at its own pace
-                val n = 18; val gap = 7.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
-                val seg = 5.dp.toPx(); val sgap = 2.5.dp.toPx(); val rows = (size.height / (seg + sgap)).toInt()
-                for (i in 0 until n) {
-                    val k = 1 + i % 3
-                    val lvl = 0.12f + 0.88f * Math.abs(Math.sin((phase * k + i * 0.7f).toDouble())).toFloat()
-                    val lit = (lvl * rows).toInt().coerceIn(1, rows)
-                    val peak = ((lvl + 0.06f) * rows).toInt().coerceIn(1, rows)
-                    val x = i * (bw + gap)
-                    for (r in 0 until rows) {
-                        val y = size.height - (r + 1) * (seg + sgap) + sgap
-                        val f = r / (rows - 1f)                                  // 0 at the bottom, 1 at the top
-                        val on = r < lit || r == peak - 1
-                        val c = if (on) Color(0xFF7F8EA6).let { lo -> Color(lo.red + (0.97f - lo.red) * f, lo.green + (0.98f - lo.green) * f, lo.blue + (0.99f - lo.blue) * f) } else Color(0x1ACBD5E1)
-                        drawRoundRect(c, Offset(x, y), Size(bw, seg), CornerRadius(1.5.dp.toPx()))
-                    }
+            } else {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    ListeningBadge(ring, pulse, 220.dp, 112.dp)
+                    Spacer(Modifier.height(20.dp))
+                    Text(if (analysing) "Analysing chords in the background…" else "Listening to your song…", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(18.dp))
+                    if (analysing) AnalysingBar() else ListeningBars(phase, 96.dp)
+                    Spacer(Modifier.height(22.dp))
+                    Text(quip, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Cal.steel, textAlign = TextAlign.Center, minLines = 2, modifier = Modifier.padding(horizontal = 12.dp))
+                    Spacer(Modifier.height(26.dp))
+                    OutlinedButton(onClick = onCancel, modifier = Modifier.width(180.dp).height(48.dp)) { Text("Cancel", fontSize = 16.sp) }
                 }
             }
-            Spacer(Modifier.height(22.dp))
-            Text(quip, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Cal.steel, textAlign = TextAlign.Center, minLines = 2, modifier = Modifier.padding(horizontal = 12.dp))
-            Spacer(Modifier.height(26.dp))
-            OutlinedButton(onClick = onCancel, modifier = Modifier.width(180.dp).height(48.dp)) { Text("Cancel", fontSize = 16.sp) }
+        }
+    }
+}
+
+@Composable
+private fun ListeningBadge(ring: Float, pulse: Float, size: androidx.compose.ui.unit.Dp, badge: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size), Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            for (k in 0..2) {                                   // rings that spread out from the badge and fade
+                val f = (ring + k / 3f) % 1f
+                drawCircle((if (k == 1) GREEN else Cal.steel).copy(alpha = (1f - f) * 0.5f), this.size.minDimension / 2 * (0.5f + 0.5f * f), center, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+            }
+        }
+        Image(painterResource(R.drawable.badge), contentDescription = null, modifier = Modifier.size(badge).scale(pulse))
+    }
+}
+
+/** An old-school hi-fi graphic equaliser: stacked silver segments, each column dancing at its own pace. */
+@Composable
+private fun ListeningBars(phase: Float, height: androidx.compose.ui.unit.Dp) {
+    Canvas(Modifier.fillMaxWidth().height(height)) {
+        val n = 18; val gap = 7.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
+        val seg = 5.dp.toPx(); val sgap = 2.5.dp.toPx(); val rows = (size.height / (seg + sgap)).toInt().coerceAtLeast(2)
+        for (i in 0 until n) {
+            val k = 1 + i % 3
+            val lvl = 0.12f + 0.88f * Math.abs(Math.sin((phase * k + i * 0.7f).toDouble())).toFloat()
+            val lit = (lvl * rows).toInt().coerceIn(1, rows)
+            val peak = ((lvl + 0.06f) * rows).toInt().coerceIn(1, rows)
+            val x = i * (bw + gap)
+            for (r in 0 until rows) {
+                val y = size.height - (r + 1) * (seg + sgap) + sgap
+                val f = r / (rows - 1f)                                  // 0 at the bottom, 1 at the top
+                val on = r < lit || r == peak - 1
+                val c = if (on) Color(0xFF7F8EA6).let { lo -> Color(lo.red + (0.97f - lo.red) * f, lo.green + (0.98f - lo.green) * f, lo.blue + (0.99f - lo.blue) * f) } else Color(0x1ACBD5E1)
+                drawRoundRect(c, Offset(x, y), Size(bw, seg), CornerRadius(1.5.dp.toPx()))
+            }
         }
     }
 }

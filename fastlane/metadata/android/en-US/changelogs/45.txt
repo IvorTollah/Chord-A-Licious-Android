@@ -1,0 +1,1 @@
+Playlists: build song lists, kept in your account and shared with the website. Open Favourites and Playlists from the song screen.
