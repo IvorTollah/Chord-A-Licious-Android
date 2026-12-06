@@ -1,0 +1,1 @@
+Chord phrasing now sits at the top of Play settings. Standard share icon. Playlists buttons fit properly. Add an artist name when saving to Favourites.

@@ -69,7 +69,7 @@ fun WelcomeScreen(onSignup: () -> Unit = {}, onLogin: () -> Unit) {
                     Text(p, Modifier.weight(1f), fontSize = 13.sp, color = Cal.good, textAlign = TextAlign.Center)
                 }
             }
-            Text("Analysing YouTube and Spotify links is available on the website, not in this app.", color = Cal.muted, fontSize = 12.sp)
+            Text("New YouTube and Spotify songs are analysed on the website. In this app you can open songs already analysed there, share a link to the app to keep it for later, or analyse a playing song through the microphone (less accurate).", color = Cal.muted, fontSize = 12.sp)
         }
 
         Button(modifier = Modifier.fillMaxWidth().height(52.dp), onClick = onSignup) { Text("Try Pro free for 30 days", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }

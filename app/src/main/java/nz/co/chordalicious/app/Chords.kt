@@ -234,19 +234,27 @@ fun shapeOptions(name: String): List<Opt> {
     A_SHAPE[q]?.let { if (f5 > 0) add(Phrasing.Barre, "Barre", Shape(movable(it, f5), barre = true, simplified = approx)) }
     // close-position triads on three neighbouring strings
     val triApprox = approx || q !in setOf("", "m")
-    add(Phrasing.Triad, "Triad", triadShape(p.root, minor, triApprox))
+    // every sensible close-position triad, grouped by string set (top strings first), each group running from the nut up the neck.
+    // Sensible: fits in 4 frets, no 12th-fret twin, and an open string is only mixed with notes in the first five frets (as on the website).
     val tones = intArrayOf(p.root, (p.root + if (minor) 3 else 4) % 12, (p.root + 7) % 12)
-    val sets = listOf(intArrayOf(3, 4, 5) to intArrayOf(7, 11, 4), intArrayOf(2, 3, 4) to intArrayOf(2, 7, 11), intArrayOf(1, 2, 3) to intArrayOf(9, 2, 7))
-    val perms = listOf(intArrayOf(0, 1, 2), intArrayOf(0, 2, 1), intArrayOf(1, 0, 2), intArrayOf(1, 2, 0), intArrayOf(2, 0, 1), intArrayOf(2, 1, 0))
-    val cands = ArrayList<Pair<Int, Shape>>()
-    for ((strs, opens) in sets) for (pm in perms) {
-        val fr = IntArray(3) { ((tones[pm[it]] - opens[it]) % 12 + 12) % 12 }
-        val spread = fr.max() - fr.min()
-        if (spread > 4) continue
-        val full = IntArray(6) { -1 }; for (k in 0..2) full[strs[k]] = fr[k]
-        cands += (spread * 100 + fr.max()) to Shape(full, simplified = triApprox)
+    val stdOpen = intArrayOf(4, 9, 2, 7, 11, 4)
+    for (set in listOf(intArrayOf(3, 4, 5), intArrayOf(2, 3, 4))) {
+        val opts = set.map { st -> (0..11).filter { f -> (stdOpen[st] + f) % 12 in tones } }
+        val group = ArrayList<Triple<Int, Int, IntArray>>()
+        for (a in opts[0]) for (b in opts[1]) for (c in opts[2]) {
+            val fr = intArrayOf(a, b, c)
+            if ((0..2).map { (stdOpen[set[it]] + fr[it]) % 12 }.toSet().size != 3) continue
+            val fretted = fr.filter { it > 0 }
+            val top = fretted.maxOrNull() ?: 0
+            val span = if (fretted.isEmpty()) 0 else top - fretted.min()
+            if (span > 3) continue
+            if (fr.contains(0) && top > 5) continue
+            val full = IntArray(6) { -1 }; for (k in 0..2) full[set[k]] = fr[k]
+            group += Triple(top, span, full)
+        }
+        val lab = "Triad (strings ${6 - set[2]}\u2013${6 - set[0]})"
+        group.sortedWith(compareBy({ it.first }, { it.second })).forEach { add(Phrasing.Triad, lab, Shape(it.third, simplified = triApprox)) }
     }
-    cands.sortedBy { it.first }.forEach { if (out.count { o -> o.mode == Phrasing.Triad } < 4) add(Phrasing.Triad, "Triad", it.second) }
     // power chords: root on the 6th string, or on the 5th
     val powApprox = approx || q != "5" && q != "" && q != "m"
     add(Phrasing.Power, "Power", powerShape(p.root, powApprox))

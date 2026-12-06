@@ -1,7 +1,17 @@
 // Chord-A-Licious for Android - GPL-3.0-or-later
 package nz.co.chordalicious.app
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +29,57 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 fun normName(x: String) = x.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+
+/** True when every word typed appears somewhere in the artist, title or category. */
+fun searchHit(q: String, vararg fields: String): Boolean {
+    val words = normName(q).split(" ").filter { it.isNotBlank() }
+    if (words.isEmpty()) return true
+    val hay = normName(fields.joinToString(" "))
+    return words.all { hay.contains(it) }
+}
+
+/** The big magnifying-glass button at the top right of the Favourites and Playlists screens. */
+@Composable
+fun SearchButton(active: Boolean, onClick: () -> Unit) {
+    val col = if (active) Cal.steel else Cal.muted
+    Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, if (active) Cal.steel else Cal.muted.copy(alpha = 0.4f), RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        Alignment.Center) {
+        Canvas(Modifier.size(28.dp)) {
+            val w = size.width; val sw = w * 0.10f
+            drawCircle(col, radius = w * 0.30f, center = Offset(w * 0.42f, w * 0.42f), style = Stroke(sw, cap = StrokeCap.Round))
+            drawLine(col, Offset(w * 0.64f, w * 0.64f), Offset(w * 0.90f, w * 0.90f), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+    }
+}
+
+/** Free-text search box; the list behind it narrows as the person types. */
+@Composable
+fun SearchDialog(title: String, query: String, onChange: (String) -> Unit, onDone: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    AlertDialog(onDismissRequest = onDone, containerColor = Cal.panel,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Type an artist or a song title. The list narrows as you type.", color = Cal.muted, fontSize = 13.sp)
+                OutlinedTextField(query, onChange, singleLine = true, label = { Text("Artist or song") }, modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onDone() }),
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Cal.text, unfocusedTextColor = Cal.text, cursorColor = Cal.steel,
+                        focusedBorderColor = Cal.steel, unfocusedBorderColor = Cal.border, focusedLabelColor = Cal.steel, unfocusedLabelColor = Cal.muted))
+            }
+        },
+        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
+        dismissButton = { TextButton(onClick = { onChange("") }) { Text("Clear") } })
+    LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Exception) {} }
+}
+
+@Composable
+fun SearchChip(q: String, what: String, onClear: () -> Unit) {
+    if (q.isBlank()) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Showing $what matching “$q”", color = Cal.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        TextButton(onClick = onClear) { Text("Clear") }
+    }
+}
 
 /** A saved song whose name matches the file (or the analysed title and artist), or null. */
 fun matchFavourite(favs: List<Fav>, title: String, artist: String): Fav? {
@@ -40,23 +101,30 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
     var busy by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<Fav?>(null) }
     val expanded = remember { mutableStateListOf<String>() }
+    var q by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
     suspend fun load() { try { favs = api.favourites() } catch (e: ApiError) { msg = e.msg; favs = emptyList() } catch (e: Exception) { msg = "Couldn't reach the server."; favs = emptyList() } }
     LaunchedEffect(Unit) { load() }
     androidx.activity.compose.BackHandler { onBack() }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹ Back") }
-            Text("Favourites", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Favourites", fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = onPlaylists) { Text("♫ Playlists") }
+            Spacer(Modifier.width(8.dp))
+            SearchButton(q.isNotBlank()) { searching = true }
         }
         msg?.let { Text(it, color = Cal.bad) }
+        SearchChip(q, "songs") { q = "" }
         when {
             favs == null || busy -> Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) { CircularProgressIndicator() }
             favs!!.isEmpty() -> Text("Nothing saved yet. Open a song, then Options → Song Info → Save to Favourites.", color = Cal.muted)
             else -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Tap a category to open it. Long-press a song to delete it.", color = Cal.muted, fontSize = 12.sp)
-                favs!!.groupBy { it.category.ifBlank { "Uncategorised" } }.toSortedMap(compareBy<String> { it.lowercase() }).forEach { (cat, list) ->
-                    val open = cat in expanded
+                val shown = favs!!.filter { searchHit(q, it.title, it.artist, it.category) }
+                if (shown.isEmpty()) Text("No favourites match that search.", color = Cal.muted)
+                shown.groupBy { it.category.ifBlank { "Uncategorised" } }.toSortedMap(compareBy<String> { it.lowercase() }).forEach { (cat, list) ->
+                    val open = cat in expanded || q.isNotBlank()
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { if (open) expanded.remove(cat) else expanded.add(cat) }.padding(vertical = 10.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(if (open) "▾" else "▸", fontSize = 18.sp, color = Cal.steel, modifier = Modifier.width(24.dp))
@@ -76,6 +144,7 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
             }
         }
     }
+    if (searching) SearchDialog("Search favourites", q, { q = it }) { searching = false }
     delete?.let { f ->
         AlertDialog(onDismissRequest = { delete = null }, containerColor = Cal.panel,
             title = { Text("Delete “${f.title}”?") }, text = { Text("This removes the saved chords and audio copy.") },

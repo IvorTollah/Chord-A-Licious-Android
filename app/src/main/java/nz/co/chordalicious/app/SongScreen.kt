@@ -70,9 +70,13 @@ private class Slice(val name: String, val secs: Double, val plays: Int, val colo
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, onHome: (String) -> Unit = {}, holdPlayback: Boolean = false, onBack: () -> Unit) {
+fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null, onHome: (String) -> Unit = {}, holdPlayback: Boolean = false, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    // "Find different lyrics": lyrics the person picked for this song replace the ones the server matched
+    var lyricsOv by remember(songIn) { mutableStateOf<List<Lyric>?>(null) }
+    val song = lyricsOv?.let { songIn.copy(lyrics = it) } ?: songIn
+    var lyricFind by remember { mutableStateOf(false) }
     // "Add chords" shares one measure out between several chords: original bar index -> the chords (un-transposed) now in it
     val splits = remember { mutableStateMapOf<Int, List<String>>() }
     val bars: List<Bar> = remember(splits.toMap()) {
@@ -119,6 +123,34 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
     var simplify by remember { mutableStateOf(!full) }          // Free: always on
     var hideLyrics by remember(song.title, song.artist) { mutableStateOf(false) }       // Hide lyrics only lasts for the song it was chosen on
     var favId by remember { mutableStateOf(song.favId) }           // set once this song is one of the person's Favourites
+
+    if (lyricFind) {
+        var fa by remember { mutableStateOf(song.artist) }; var ft by remember { mutableStateOf(song.title) }
+        var busy by remember { mutableStateOf(false) }; var fmsg by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { if (!busy) lyricFind = false },
+            title = { Text("Find different lyrics") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Change the artist or title to look for other lyrics." + if (favId.isNotBlank()) " The lyrics you choose are remembered for this favourite, on the website too." else " Save the song to your favourites to keep your choice.", fontSize = 13.sp, color = Cal.muted)
+                OutlinedTextField(fa, { fa = it }, label = { Text("Artist") }, singleLine = true, enabled = !busy)
+                OutlinedTextField(ft, { ft = it }, label = { Text("Title") }, singleLine = true, enabled = !busy)
+                if (fmsg.isNotBlank()) Text(fmsg, color = Cal.bad, fontSize = 13.sp)
+            } },
+            confirmButton = { TextButton(enabled = !busy && ft.isNotBlank(), onClick = {
+                busy = true; fmsg = ""
+                scope.launch {
+                    try {
+                        val found = api.findLyrics(fa.trim(), ft.trim(), song.duration)
+                        if (found.isEmpty()) { fmsg = "No synced lyrics found for that. Try another spelling or the song's more common title." }
+                        else { lyricsOv = found; if (favId.isNotBlank()) api.setFavLyrics(favId, fa.trim(), ft.trim(), false); lyricFind = false }
+                    } catch (e: Exception) { fmsg = "Could not reach the lyrics search. Check the connection and try again." }
+                    busy = false
+                }
+            }) { Text(if (busy) "Searching…" else "Search") } },
+            dismissButton = { Row {
+                TextButton(enabled = !busy, onClick = { lyricsOv = emptyList(); if (favId.isNotBlank()) scope.launch { try { api.setFavLyrics(favId, "", "", true) } catch (_: Exception) {} }; lyricFind = false }) { Text("No lyrics") }
+                TextButton(enabled = !busy, onClick = { lyricFind = false }) { Text("Cancel") }
+            } })
+    }
     var favCat by remember { mutableStateOf(song.favCat) }
     var titleOv by remember { mutableStateOf<String?>(null) }
     var saveDlg by remember { mutableStateOf(false) }
@@ -408,12 +440,12 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 art?.let { Image(it.asImageBitmap(), "Album art", Modifier.size(if (compact) 32.dp else 38.dp).clip(RoundedCornerShape(8.dp)).clickable { artBig = true }) }
                 Column(Modifier.weight(1f)) {
-                    Text(titleOv ?: song.title, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    if (song.artist.isNotBlank()) Text(song.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1)
+                    Text(titleOv ?: song.title, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = if (compact) 16.sp else 18.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)   // a long title wraps to a second line instead of being cut off
+                    if (song.artist.isNotBlank()) Text(song.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 // the key now lives in the Options sheet: here, quick ways to another song
                 val tb = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF16233A)).border(1.dp, Cal.border, RoundedCornerShape(10.dp))
-                Box(tb.clickable { onHome("favs") }, Alignment.Center) { SvgIcon(ICON_STAR, 24f, 24f, 22.dp) }
+                Box(tb.clickable { if (favId.isEmpty()) saveDlg = true else onHome("favs") }, Alignment.Center) { SvgIcon(if (favId.isNotEmpty()) ICON_STAR_FILLED else ICON_STAR, 24f, 24f, 22.dp) }   // not saved yet: the star opens the save box; saved: it opens your Favourites
                 Box(tb.clickable { onHome("playlists") }, Alignment.Center) { Text("♫", color = Color(0xFFF1F5F9), fontSize = 20.sp) }
                 Box(tb.clickable { onHome("file") }, Alignment.Center) { FolderGlyph(Color(0xFFF1F5F9), 22.dp) }
                 Box(tb.clickable {
@@ -427,7 +459,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                             ctx.startActivity(android.content.Intent.createChooser(send, "Share this song").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         } catch (e: ApiError) { note = e.msg } catch (e: Exception) { note = "Couldn't make a share link: " + (e.message ?: e.javaClass.simpleName) }
                     }
-                }, Alignment.Center) { Text("↗", color = Color(0xFFF1F5F9), fontSize = 20.sp) }
+                }, Alignment.Center) { ShareGlyph(Color(0xFFF1F5F9), 22.dp) }
             }
     }
     val lyricsBlock: @Composable (Boolean, Boolean) -> Unit = { compact, fill ->
@@ -468,11 +500,11 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
             }
             val frame = RoundedCornerShape(12.dp)
             BoxWithConstraints(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = if (compact) 700.dp else 372.dp).shadow(10.dp, frame, ambientColor = Color(0xFFCBD5E1), spotColor = Color(0xFFCBD5E1)).clip(frame)
-                .border(1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFF7F8EA6), Color(0xFFCBD5E1))), frame).padding(vertical = if (compact) 2.dp else 4.dp)) {
+                .border(1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFF7F8EA6), Color(0xFFCBD5E1))), frame).padding(vertical = if (compact) 4.dp else 6.dp)) {
                 val cw = if (compact) ((maxWidth - 8.dp) / 3).coerceAtMost(150.dp) else 116.dp          // landscape: exactly three chords across the width of the plates below
                 val side = ((maxWidth - cw) / 2).coerceAtLeast(0.dp)
                 androidx.compose.foundation.pager.HorizontalPager(pager, contentPadding = PaddingValues(horizontal = side),
-                    pageSize = androidx.compose.foundation.pager.PageSize.Fixed(cw), key = { it }, verticalAlignment = Alignment.Bottom) { page ->
+                    pageSize = androidx.compose.foundation.pager.PageSize.Fixed(cw), key = { it }, verticalAlignment = Alignment.CenterVertically) { page ->
                     val first = segs[page]; val isNow = page == playSeg
                     val bi = if (isNow) cur else first
                     val name = label(bi)
@@ -482,7 +514,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                             val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceAtMost(1f)
                             val ahead = page > playSeg                                     // the chord coming up stays big and bright so it can be learnt in advance
                             val sc = 1f - (if (ahead) 0.12f else 0.3f) * off; scaleX = sc; scaleY = sc; alpha = 1f - (if (ahead) 0.05f else 0.45f) * off
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
                         }
                         .drawBehind {                                        // the silver frame fades in as this page reaches the middle
                             val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceAtMost(1f)
@@ -493,10 +525,12 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                         }
                         .clip(gs)
                         .combinedClickable(onClick = { if (!isNow) seek(bars[first].start) }, onLongClick = { editBar = bi }, onDoubleClick = { if (!playing) magnify = shown(bi, name) to shapeAt(bi, name) })
-                        .padding(horizontal = 6.dp, vertical = 3.dp), Alignment.BottomCenter) {
+                        .padding(horizontal = 6.dp, vertical = 3.dp), Alignment.Center) {
+                        // the same room above and below every diagram (the NEXT tag lives in the room above), so each one sits in the middle of the carousel
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (page == playSeg + 1) Text("NEXT", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, letterSpacing = 1.sp)
+                            Box(Modifier.height(13.dp), Alignment.Center) { if (page == playSeg + 1) Text("NEXT", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, letterSpacing = 1.sp) }
                             ChordDiagram(shown(bi, name), shapeAt(bi, name), left, width = cw - 20.dp, highlight = isNow, beats = if (isNow) beatsLeft else null, capo = capo, dim = page < playSeg)
+                            Spacer(Modifier.height(13.dp))
                         }
                     }
                 }
@@ -561,6 +595,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                 }
             }
     }
+    var levelCard by remember { mutableStateOf("") }                    // "vol" or "tempo": the big card for setting it with a finger
     var panelMin by remember { mutableStateOf(false) }                 // the control panel folded down to one row, so the chords have the room
     val controlsBlock: @Composable () -> Unit = {
             if (panelMin) Panel(Modifier.fillMaxWidth(), pad = 6.dp, space = 2.dp) {
@@ -583,12 +618,12 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                 val pillB = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF1F5F9), Color(0xFF8A99B0), Color(0xFFE2E8F0)))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).height(24.dp).border(1.dp, pillB, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Vol", fontWeight = FontWeight.SemiBold, fontSize = 9.sp)
-                        SilverProgress(volume, { volume = it; player?.setVolume(it, it) }, {}, Modifier.weight(1f).height(14.dp))
+                        Text("Vol", fontWeight = FontWeight.SemiBold, fontSize = 9.sp, modifier = Modifier.clickable { levelCard = "vol" })
+                        SilverProgress(volume, { volume = it; player?.setVolume(it, it) }, {}, Modifier.weight(1f).height(14.dp), onTap = { levelCard = "vol" })
                     }
                     Row(Modifier.weight(1f).height(24.dp).border(1.dp, pillB, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tempo ${(speed * 100).toInt()}%", fontWeight = FontWeight.SemiBold, fontSize = 9.sp, maxLines = 1)
-                        SilverProgress(((speed - 0.5f) / 0.75f).coerceIn(0f, 1f), { speed = (Math.round((0.5f + it * 0.75f) * 20) / 20f); if (playing) applySpeed() }, {}, Modifier.weight(1f).height(14.dp))
+                        Text("Tempo ${(speed * 100).toInt()}%", fontWeight = FontWeight.SemiBold, fontSize = 9.sp, maxLines = 1, modifier = Modifier.clickable { levelCard = "tempo" })
+                        SilverProgress(((speed - 0.5f) / 2.5f).coerceIn(0f, 1f), { speed = (Math.round((0.5f + it * 2.5f) * 20) / 20f); if (playing) applySpeed() }, {}, Modifier.weight(1f).height(14.dp), onTap = { levelCard = "tempo" })
                     }
                     NavBtn(onClick = { panelMin = true }, modifier = Modifier.size(30.dp), padH = 0.dp) { c -> Text("▾", color = c, fontSize = 16.sp) }
                 }
@@ -606,11 +641,11 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                     Spacer(Modifier.weight(1f))
                     val loopLive = loopOn || loopArmed
                     val sm = Modifier.height(30.dp)
-                    NavBtn(onClick = { toggleLoop() }, modifier = sm, active = if (loopLive) Color(0xFFFBBF24) else null, padH = 12.dp) { c ->
+                    NavBtn(onClick = { toggleLoop() }, modifier = sm, active = if (loopLive) Color(0xFFFBBF24) else null, padH = 8.dp) { c ->
                         Text(if (loopOn) "Loop ✕" else if (loopArmed) "Pick…" else "Loop" + if (!full) " 🔒" else "", color = c, fontSize = 12.sp) }
                     CastButton(castTv, sm)
-                    NavBtn(onClick = { loopOn = false; loopArmed = false; loopAnchor = null; loopRange = null; busker = true }, modifier = sm, padH = 12.dp) { c -> Text("Busker", color = c, fontSize = 12.sp) }
-                    NavBtn(onClick = { showOptions = true }, modifier = sm, padH = 12.dp) { c -> Text("Options ▲", color = c, fontSize = 12.sp) }
+                    NavBtn(onClick = { loopOn = false; loopArmed = false; loopAnchor = null; loopRange = null; busker = true }, modifier = sm, padH = 8.dp) { c -> Text("Busker Mode", color = c, fontSize = 12.sp) }
+                    NavBtn(onClick = { showOptions = true }, modifier = sm, padH = 8.dp) { c -> Text("Options ▲", color = c, fontSize = 12.sp) }
                 }
                 if (queue != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NavBtn(onClick = { queue.prev() }, modifier = Modifier.height(30.dp), padH = 12.dp) { c -> Text("‹ Prev song", color = c, fontSize = 12.sp) }
@@ -683,9 +718,12 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
         } catch (e: ApiError) { saveMsg = e.msg } catch (e: Exception) { saveMsg = "Couldn't save your changes (" + (e.message ?: e.javaClass.simpleName) + ")." }
         saving = false
     }
+    if (levelCard == "vol") LevelCard("Volume", volume, 0f, 1f, 0.01f, listOf(0f, 0.25f, 0.5f, 0.75f, 1f), { volume = it; player?.setVolume(it, it) }, { levelCard = "" })
+    if (levelCard == "tempo") LevelCard("Tempo", speed, 0.5f, 3f, 0.01f, listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f), { speed = it; if (playing) applySpeed() }, { levelCard = "" })
     if (saveDlg) {
         var cat by remember { mutableStateOf(favCat) }
         var ttl by remember { mutableStateOf(titleOv ?: song.title) }
+        var artistTxt by remember { mutableStateOf(song.artist) }
         var shareDb by remember { mutableStateOf(false) }
         var oldCats by remember { mutableStateOf(listOf<String>()) }
         LaunchedEffect(Unit) { try { oldCats = api.favourites().map { it.category.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() } } catch (_: Exception) {} }
@@ -694,6 +732,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Your edits, key and chords are saved with the song" + if (song.audioUrl.isNotBlank() || localAudio) " and a copy of the audio." else ".", color = Cal.muted, fontSize = 13.sp)
                 OutlinedTextField(ttl, { ttl = it }, label = { Text("Song title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(artistTxt, { artistTxt = it }, label = { Text("Artist (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(cat, { cat = it }, label = { Text("Category (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (oldCats.isNotEmpty()) {
                     Text("Or pick one you already use:", color = Cal.muted, fontSize = 12.sp)
@@ -715,7 +754,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                     saveDlg = false; saving = true; saveMsg = null
                     scope.launch {
                         try {
-                            val id = api.saveFavourite(song.copy(title = saveTitle), bars, bars.indices.map { edits[it] ?: bars[it].chord }, edits.keys.toSet(), cat.trim(), useId, shareDb)
+                            val id = api.saveFavourite(song.copy(title = saveTitle, artist = artistTxt.trim()), bars, bars.indices.map { edits[it] ?: bars[it].chord }, edits.keys.toSet(), cat.trim(), useId, shareDb)
                             favId = id; favCat = cat.trim(); titleOv = ttl.trim().ifBlank { null }; lastSavedChords = bars.indices.map { edits[it] ?: bars[it].chord }; saveMsg = "Saved to Favourites."
                         } catch (e: ApiError) { saveMsg = e.msg } catch (e: Exception) { saveMsg = "Couldn't save (" + (e.message ?: e.javaClass.simpleName) + ")." }
                         saving = false
@@ -724,7 +763,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                 if (favId.isNotEmpty()) doSave(favId)
                 else scope.launch {                                                  // a song with this name may already be saved: offer to replace it instead of adding a second copy
                     fun norm(x: String) = x.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
-                    val hit = try { api.favourites().firstOrNull { f -> norm(f.title) == norm(saveTitle) && (norm(song.artist).isEmpty() || norm(f.artist).isEmpty() || norm(f.artist) == norm(song.artist)) } } catch (_: Exception) { null }
+                    val hit = try { api.favourites().firstOrNull { f -> norm(f.title) == norm(saveTitle) && (norm(artistTxt).isEmpty() || norm(f.artist).isEmpty() || norm(f.artist) == norm(artistTxt)) } } catch (_: Exception) { null }
                     if (hit != null) { dupHit = hit; dupDo = { id -> doSave(id) } } else doSave("")
                 }
             }) { Text("Save") } },
@@ -748,7 +787,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
         val hideBtn: @Composable (Modifier) -> Unit = { m -> OutlinedButton(onClick = { hideLyrics = !hideLyrics }, contentPadding = PaddingValues(horizontal = 8.dp), modifier = m) { Text(if (hideLyrics) "Show lyrics" else "Hide lyrics", fontSize = 12.sp, maxLines = 1, softWrap = false) } }
         val titleRow: @Composable () -> Unit = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(titleOv ?: song.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f, fill = !sideBySide))   // wide screen: the buttons sit close to the title
+                Text(titleOv ?: song.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = !sideBySide))   // wide screen: the buttons sit close to the title
                 if (speed != 1f) Pill("${(speed * 100).toInt()}%", Cal.steel)
                 if (keyNow.isNotBlank()) Pill("Key $keyNow", if (keyChanged) Color(0xFFFBBF24) else Cal.muted)
                 if (sideBySide) hideBtn(Modifier.height(34.dp))
@@ -822,7 +861,7 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                 NavBtn(onClick = { seek(bars.last().start) }, modifier = nb) { c -> Text("⏭", color = c, fontSize = 15.sp) }
                 NavBtn(onClick = { muted = !muted }, modifier = nb) { c -> EarGlyph(if (muted) Cal.muted else c, muted, 22.dp) }
                 NavBtn(onClick = { speed = (Math.round((speed - 0.05f) * 20) / 20f).coerceAtLeast(0.5f); if (playing) applySpeed() }, modifier = nb) { c -> Text("−", color = c, fontSize = 16.sp) }
-                NavBtn(onClick = { speed = (Math.round((speed + 0.05f) * 20) / 20f).coerceAtMost(1.25f); if (playing) applySpeed() }, modifier = nb) { c -> Text("+", color = c, fontSize = 16.sp) }
+                NavBtn(onClick = { speed = (Math.round((speed + 0.05f) * 20) / 20f).coerceAtMost(3f); if (playing) applySpeed() }, modifier = nb) { c -> Text("+", color = c, fontSize = 16.sp) }
                 NavBtn(onClick = { showOptions = true }, modifier = nb) { c -> Text("⚙", color = c, fontSize = 16.sp) }
             }
         }
@@ -858,6 +897,23 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                 Tab(tab == 1, { tab = 1 }, text = { Text("Song info") })
             }
             if (tab == 0) Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // chord phrasing leads the settings; everything else sits below it
+                Column(Modifier.fillMaxWidth().border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF1F5F9), Color(0xFF8A99B0), Color(0xFFE2E8F0))), RoundedCornerShape(28.dp)).padding(horizontal = 6.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Chord phrasing", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+                    for (p in Phrasing.values()) {
+                        val pro = p == Phrasing.Triad || p == Phrasing.Power
+                        val sel = phrasing == p
+                        FilterChip(selected = sel, onClick = { if (!full && pro) needPro("This chord phrasing") else phrasing = p },
+                            colors = if (p == Phrasing.Power) FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFFFE100), selectedLabelColor = Color(0xFF2B2300))
+                                     else FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF19FF5C), selectedLabelColor = Color(0xFF02210A)),
+                            label = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (p == Phrasing.Power) Bolt(14.dp, if (sel) Color(0xFF2B2300) else Color(0xFFFBBF24))
+                                Text(p.name + if (!full && pro) " 🔒" else "", color = if (sel) (if (p == Phrasing.Power) Color(0xFF2B2300) else Color(0xFF02210A)) else Color.Unspecified) } })
+                    }
+                }
+                }
                 // key change: arrows icon and a short label (the one title that stays as words)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -898,22 +954,6 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                         }
                     }
                 }
-                Column(Modifier.fillMaxWidth().border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF1F5F9), Color(0xFF8A99B0), Color(0xFFE2E8F0))), RoundedCornerShape(28.dp)).padding(horizontal = 6.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Chord phrasing", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-                    for (p in Phrasing.values()) {
-                        val pro = p == Phrasing.Triad || p == Phrasing.Power
-                        val sel = phrasing == p
-                        FilterChip(selected = sel, onClick = { if (!full && pro) needPro("This chord phrasing") else phrasing = p },
-                            colors = if (p == Phrasing.Power) FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFFFE100), selectedLabelColor = Color(0xFF2B2300))
-                                     else FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF19FF5C), selectedLabelColor = Color(0xFF02210A)),
-                            label = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (p == Phrasing.Power) Bolt(14.dp, if (sel) Color(0xFF2B2300) else Color(0xFFFBBF24))
-                                Text(p.name + if (!full && pro) " 🔒" else "", color = if (sel) (if (p == Phrasing.Power) Color(0xFF2B2300) else Color(0xFF02210A)) else Color.Unspecified) } })
-                    }
-                }
-                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SvgIcon(ICON_LEFTY, 32f, 32f, 28.dp, Cal.steel); Text("Left handed", modifier = Modifier.weight(1f)); Switch(left, { left = it }, colors = silverSwitch) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -934,8 +974,9 @@ fun ResultScreen(api: Api, song: Song, full: Boolean, queue: QueueCtl? = null, o
                 var viewMenu by remember { mutableStateOf(false) }
                 Box {
                     OutlinedButton(onClick = { viewMenu = true }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
-                        SvgIcon(ICON_EYE, 24f, 24f, 22.dp, Cal.steel); Spacer(Modifier.width(8.dp)); Text("View ▾", fontSize = 15.sp) }
+                        SvgIcon(ICON_EYE, 24f, 24f, 22.dp, Cal.steel); Spacer(Modifier.width(8.dp)); Text("View Options ▾", fontSize = 15.sp) }
                     DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
+                        if (!song.recording) DropdownMenuItem(text = { Text("Find different lyrics") }, onClick = { viewMenu = false; lyricFind = true })
                         DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(hideLyrics, null); Spacer(Modifier.width(10.dp)); Text("Hide lyrics") } },
                             onClick = { hideLyrics = !hideLyrics })
                         DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(simplify, null, enabled = full); Spacer(Modifier.width(10.dp)); Text("Simplify" + if (!full) " 🔒" else "") } },

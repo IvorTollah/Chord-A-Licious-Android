@@ -29,18 +29,47 @@ class Tpl(val mode: String, val i: Int, val sig: String, val inst: String, val t
 data class Fav(val id: String, val title: String, val artist: String, val category: String, val hasAudio: Boolean)
 class ApiError(val msg: String, val upgrade: Boolean = false, val login: Boolean = false) : IOException(msg)
 
-/** Keeps the server's session cookie between app starts (private app storage). */
+/** Encrypts the saved login token with a key that lives in the Android Keystore (the key can't be read out of the phone). */
+object TokenVault {
+    private const val ALIAS = "chordalicious_session"
+    private fun key(): javax.crypto.SecretKey {
+        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? javax.crypto.SecretKey)?.let { return it }
+        val g = javax.crypto.KeyGenerator.getInstance(android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        g.init(android.security.keystore.KeyGenParameterSpec.Builder(ALIAS, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
+        return g.generateKey()
+    }
+    fun seal(plain: String): String? = try {
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding"); c.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
+        android.util.Base64.encodeToString(c.iv + c.doFinal(plain.toByteArray()), android.util.Base64.NO_WRAP)
+    } catch (_: Exception) { null }
+    fun open(sealed: String): String? = try {
+        val raw = android.util.Base64.decode(sealed, android.util.Base64.NO_WRAP)
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding"); c.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, raw.copyOfRange(0, 12)))
+        String(c.doFinal(raw.copyOfRange(12, raw.size)))
+    } catch (_: Exception) { null }
+}
+
+/** Keeps the server's session cookie between app starts, encrypted in private app storage. */
 class PrefsCookieJar(ctx: Context) : CookieJar {
     private val ownHost = BuildConfig.SERVER.removePrefix("https://").substringBefore("/")
     private val p = ctx.getSharedPreferences("session", Context.MODE_PRIVATE)
+    init {   // a token saved in plain text by an older version is encrypted once, then the plain copy is removed
+        val old = p.getString("tok", null)
+        if (old != null) { val sealed = TokenVault.seal(old); if (sealed != null) p.edit().putString("tok2", sealed).remove("tok").apply() }
+    }
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         val e = p.edit()
-        for (c in cookies) if (c.name == "cal_session") { if (c.expiresAt < System.currentTimeMillis()) e.remove("tok") else e.putString("tok", c.value) }
+        for (c in cookies) if (c.name == "cal_session") {
+            if (c.expiresAt < System.currentTimeMillis()) e.remove("tok").remove("tok2")
+            else { val sealed = TokenVault.seal(c.value); if (sealed != null) e.putString("tok2", sealed).remove("tok") else e.putString("tok", c.value) }   // plain only if the Keystore is unavailable
+        }
         e.apply()
     }
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         if (url.host != ownHost) return emptyList()          // never send the session to another site (album art etc.)
-        val t = p.getString("tok", null) ?: return emptyList()
+        val t = p.getString("tok2", null)?.let { TokenVault.open(it) } ?: p.getString("tok", null) ?: return emptyList()
         return listOf(Cookie.Builder().name("cal_session").value(t).domain(url.host).path("/").secure().httpOnly().build())
     }
     fun clear() = p.edit().clear().apply()
@@ -92,16 +121,16 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
     }
 
     /** Uploads the chosen audio file and returns the chords. */
-    suspend fun analyse(uri: Uri): Song {
+    suspend fun analyse(uri: Uri, nameOverride: String? = null): Song {
         cancelled = false
         try {
-            return analyseLocal(uri)                                                      // on this phone: no server needed
+            return analyseLocal(uri, nameOverride)                                                      // on this phone: no server needed
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: nz.co.chordalicious.app.engine.AnalysisCancelled) { throw kotlinx.coroutines.CancellationException("Cancelled")
         } catch (e: Throwable) {
             android.util.Log.w("ChordALicious", "On-device analysis not used (" + e.javaClass.simpleName + ": " + e.message + "), asking the server instead")
         }
-        return analyseOnServer(uri)
+        return analyseOnServer(uri, nameOverride)
     }
 
     private fun cleanTitleArtist(raw: String, artist0: String): Pair<String, String> {
@@ -117,9 +146,9 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
     }
 
     /** The whole analysis on this phone: decode, listen (the engine), tags and artwork from the file itself. Lyrics are fetched if the server can be reached. */
-    private suspend fun analyseLocal(uri: Uri): Song = withContext(Dispatchers.Default) {
+    private suspend fun analyseLocal(uri: Uri, nameOverride: String? = null): Song = withContext(Dispatchers.Default) {
         val stop = { !isActive || cancelled }
-        val name = displayName(uri).ifBlank { "song" }
+        val name = nameOverride ?: displayName(uri).ifBlank { "song" }
         ctx.cacheDir.listFiles { x -> x.name.startsWith("local_") }?.forEach { it.delete() }
         val ext = name.substringAfterLast('.', "").lowercase().filter { it.isLetterOrDigit() }.take(5).ifBlank { "mp3" }
         val f = File(ctx.cacheDir, "local_${System.nanoTime()}.$ext")
@@ -161,10 +190,10 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         } catch (e: Throwable) { f.delete(); throw e }
     }
 
-    private suspend fun analyseOnServer(uri: Uri): Song = withContext(Dispatchers.IO) {
+    private suspend fun analyseOnServer(uri: Uri, nameOverride: String? = null): Song = withContext(Dispatchers.IO) {
         val cr = ctx.contentResolver
-        var name = "song.mp3"
-        cr.query(uri, null, null, null, null)?.use { c -> if (c.moveToFirst()) { val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (i >= 0) name = c.getString(i) } }
+        var name = nameOverride ?: "song.mp3"
+        if (nameOverride == null) cr.query(uri, null, null, null, null)?.use { c -> if (c.moveToFirst()) { val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (i >= 0) name = c.getString(i) } }
         val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: throw ApiError("Couldn't read that file.")
         upload(bytes, name, false)
     }
@@ -234,8 +263,33 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
     /** A YouTube link to a song someone has already analysed on the website: its saved chords come back (no listening or analysing here). Null when nobody has analysed it yet. */
     suspend fun liveCache(link: String): Song? = withContext(Dispatchers.IO) {
         val id = Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})").find(link.trim())?.groupValues?.get(1)
-            ?: throw ApiError("Paste a YouTube link to the song.")
-        liveCacheKey("yt:$id", "https://www.youtube.com/watch?v=$id")
+        if (id != null) return@withContext liveCacheKey("yt:$id", "https://www.youtube.com/watch?v=$id")
+        val sp = Regex("open\\.spotify\\.com/(?:intl-[a-z]+/)?(?:embed/)?(track|album|playlist|episode|show)/([A-Za-z0-9]{10,30})").find(link)
+        if (sp != null) return@withContext liveCacheKey("sp:${sp.groupValues[1]}:${sp.groupValues[2]}")
+        throw ApiError("Paste a YouTube or Spotify link to the song.")
+    }
+
+    /** Sends a link to the account's waiting list: it shows up on the website, ready to analyse on a computer. Returns the title if the server found one. */
+    suspend fun queueLink(link: String): String = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("link", link).toString().toRequestBody("application/json".toMediaType())
+        http.newCall(Request.Builder().url("$base/me/queue").post(body).build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r)
+            JSONObject(r.body!!.string()).optString("title", "")
+        }
+    }
+
+    /** Synced lyrics for an artist and title (empty when none are found). */
+    suspend fun findLyrics(artist: String, title: String, duration: Double): List<Lyric> = withContext(Dispatchers.IO) {
+        val u = "$base/lyrics".toHttpUrl().newBuilder().addQueryParameter("artist", artist).addQueryParameter("title", title).addQueryParameter("duration", duration.toString()).build()
+        val j = http.newCall(Request.Builder().url(u).build()).execute().use { r -> if (!r.isSuccessful) throw detail(r); JSONObject(r.body!!.string()) }
+        val ll = j.optJSONArray("lyric_lines") ?: return@withContext emptyList()
+        (0 until ll.length()).mapNotNull { k -> val o = ll.optJSONObject(k) ?: return@mapNotNull null; val t = o.optString("text", ""); if (t.isBlank()) null else Lyric(o.optDouble("t", 0.0), t) }
+    }
+
+    /** Remembers which artist/title a favourite's lyrics are looked up under (or that it should have none). */
+    suspend fun setFavLyrics(favId: String, artist: String, title: String, none: Boolean) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("artist", artist).put("title", title).put("none", none).toString().toRequestBody("application/json".toMediaType())
+        http.newCall(Request.Builder().url("$base/favourites/$favId/lyrics").put(body).build()).execute().use { r -> if (!r.isSuccessful) throw detail(r) }
     }
 
     /** The saved analysis for a recognition-database key ("yt:ID", "up:HASH", ...), or null when there is none. */
@@ -287,15 +341,31 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
             val a = p.optJSONArray("lists") ?: return@use Pair(emptyList<PList>(), 0)
             val out = (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i); val it = o.optJSONArray("items")
-                PList(o.optString("name"), if (it == null) emptyList() else (0 until it.length()).map { k -> val x = it.getJSONObject(k); PItem(x.optString("id"), x.optString("title"), x.optString("artist")) })
+                PList(o.optString("name"), if (it == null) emptyList() else (0 until it.length()).map { k -> val x = it.getJSONObject(k); PItem(x.optString("id"), x.optString("title"), x.optString("artist")) }, o.optString("resume"), o.optJSONArray("orig")?.let { oa -> (0 until oa.length()).map { k -> oa.optString(k) } } ?: emptyList())
             }
             Pair(out, p.optInt("sel", 0))
         }
     }
 
+    /** Remembers which song a playlist has reached (null = it played right through), so it can be carried on later, here or on the website. */
+    suspend fun markResume(items: List<PItem>, id: String?) = withContext(Dispatchers.IO) {
+        val p = http.newCall(Request.Builder().url("$base/me/playlists").build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r); JSONObject(r.body!!.string()).optJSONObject("playlists") } ?: return@withContext
+        val a = p.optJSONArray("lists") ?: return@withContext
+        val ids = items.map { it.id }
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i); val it = o.optJSONArray("items") ?: continue
+            if ((0 until it.length()).map { k -> it.getJSONObject(k).optString("id") } != ids) continue
+            if (id == null) { if (!o.has("resume")) return@withContext; o.remove("resume") } else { if (o.optString("resume") == id) return@withContext; o.put("resume", id) }
+            val body = p.toString().toRequestBody("application/json".toMediaType())
+            http.newCall(Request.Builder().url("$base/me/playlists").put(body).build()).execute().use { r -> if (!r.isSuccessful) throw detail(r) }
+            return@withContext
+        }
+    }
+
     suspend fun savePlaylists(lists: List<PList>, sel: Int) = withContext(Dispatchers.IO) {
         val a = org.json.JSONArray()
-        lists.forEach { l -> a.put(JSONObject().put("name", l.name).put("items", org.json.JSONArray().also { arr -> l.items.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist)) } })) }
+        lists.forEach { l -> a.put(JSONObject().put("name", l.name).put("items", org.json.JSONArray().also { arr -> l.items.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist)) } }).also { o -> if (l.resume.isNotBlank()) o.put("resume", l.resume); if (l.orig.size > 1) o.put("orig", org.json.JSONArray(l.orig)) }) }
         val body = JSONObject().put("lists", a).put("sel", sel).toString().toRequestBody("application/json".toMediaType())
         http.newCall(Request.Builder().url("$base/me/playlists").put(body).build()).execute().use { r -> if (!r.isSuccessful) throw detail(r) }
     }

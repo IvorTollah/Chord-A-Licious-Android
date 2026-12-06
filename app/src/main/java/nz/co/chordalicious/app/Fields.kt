@@ -53,3 +53,18 @@ fun PasswordField(value: String, onChange: (String) -> Unit, label: String, newA
         modifier = modifier.semantics { contentType = if (newAccount) ContentType.NewPassword else ContentType.Password },
     )
 }
+
+
+/** The standard "share" symbol: three dots joined by two lines. */
+@androidx.compose.runtime.Composable
+fun ShareGlyph(color: androidx.compose.ui.graphics.Color, size: androidx.compose.ui.unit.Dp) {
+    androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.size(size)) {
+        val w = this.size.width; val h = this.size.height
+        val a = androidx.compose.ui.geometry.Offset(w * 0.80f, h * 0.18f)
+        val b = androidx.compose.ui.geometry.Offset(w * 0.20f, h * 0.50f)
+        val c = androidx.compose.ui.geometry.Offset(w * 0.80f, h * 0.82f)
+        val sw = w * 0.07f
+        drawLine(color, a, b, strokeWidth = sw); drawLine(color, b, c, strokeWidth = sw)
+        for (p in listOf(a, b, c)) drawCircle(color, w * 0.14f, p)
+    }
+}

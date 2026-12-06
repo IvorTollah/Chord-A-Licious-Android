@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Test builds only: their own name, and plain http allowed so they can talk to a test copy of the server on the home network. -->
+    <application android:label="Chord-A-Licious TEST" android:usesCleartextTraffic="true" tools:replace="android:label,android:usesCleartextTraffic" />
+</manifest>

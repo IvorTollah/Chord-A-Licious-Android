@@ -41,20 +41,22 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 class MainActivity : ComponentActivity() {
     private val refresh = mutableIntStateOf(0)
     private val linkCode = mutableStateOf("")
+    private val sharedLink = mutableStateOf("")            // text shared to the app from YouTube / Spotify / a browser
+    private fun sharedOf(i: Intent?): String = if (i?.action == Intent.ACTION_SEND && (i.type ?: "").startsWith("text/")) (i.getStringExtra(Intent.EXTRA_TEXT) ?: "") else ""
     private fun codeOf(i: Intent?): String { val u = i?.data ?: return ""; val seg = u.pathSegments; return if (u.host == "chordalicious.co.nz" && seg.size == 2 && seg[0] == "s") seg[1] else "" }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val api = Api(applicationContext)
-        linkCode.value = codeOf(intent)
-        setContent { CalTheme { Surface(Modifier.fillMaxSize(), color = Cal.bg) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { App(api, refresh.intValue, linkCode.value) { linkCode.value = "" } } } } }
+        linkCode.value = codeOf(intent); sharedLink.value = sharedOf(intent)
+        setContent { CalTheme { Surface(Modifier.fillMaxSize(), color = Cal.bg) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { App(api, refresh.intValue, linkCode.value, { linkCode.value = "" }, sharedLink.value) { sharedLink.value = "" } } } } }
     }
     // Stripe -> browser -> chordalicious://billing-done lands here: re-check the account.
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); val c = codeOf(intent); if (c.isNotEmpty()) linkCode.value = c else refresh.intValue++ }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); val c = codeOf(intent); val sh = sharedOf(intent); if (c.isNotEmpty()) linkCode.value = c else if (sh.isNotEmpty()) sharedLink.value = sh else refresh.intValue++ }
 }
 
 @Composable
-fun App(api: Api, refreshTick: Int, linkCode: String = "", onLinkDone: () -> Unit = {}) {
+fun App(api: Api, refreshTick: Int, linkCode: String = "", onLinkDone: () -> Unit = {}, sharedText: String = "", onSharedDone: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var me by remember { mutableStateOf<Me?>(null) }
     var song by remember { mutableStateOf<Song?>(null) }
@@ -75,13 +77,17 @@ fun App(api: Api, refreshTick: Int, linkCode: String = "", onLinkDone: () -> Uni
                 try {
                     val s = api.openFavourite(queue[i].id)
                     if (s.audioUrl.isBlank() && s.localAudio.isBlank()) { skipped++; i += dir; continue }       // nothing to play on this phone (a YouTube-linked song): go on to the next
-                    qIdx = i; gen++; recents.removeAll { it.title == s.title && it.artist == s.artist }; recents.add(0, s); song = s
+                    qIdx = i; gen++; val q0 = queue; scope.launch { try { api.markResume(q0, if (i > 0) q0[i].id else null) } catch (_: Exception) {} }; recents.removeAll { it.title == s.title && it.artist == s.artist }; recents.add(0, s); song = s
                     qNote = if (skipped > 0) "Skipped $skipped song${if (skipped > 1) "s" else ""} with no stored audio." else null
                     return@launch
                 } catch (e: Exception) { skipped++; i += dir }
             }
             if (dir < 0) { qNote = "That's the first song in the playlist."; return@launch }
-            queue = emptyList(); song = null                          // the end of the playlist
+            val q0 = queue; scope.launch { try { api.markResume(q0, null) } catch (_: Exception) {} }
+            // the end of the playlist: the first song comes back on screen, ready but not playing
+            val first = try { q0.firstOrNull()?.let { api.openFavourite(it.id) } } catch (e: Exception) { null }
+            queue = emptyList(); gen++
+            if (first != null) openSong(first) else song = null
         }
     }
     LaunchedEffect(song) { if (song == null) overlay = "" }
@@ -91,6 +97,20 @@ fun App(api: Api, refreshTick: Int, linkCode: String = "", onLinkDone: () -> Uni
         if (linkCode.isNotEmpty() && signedIn) {
             try { val s = api.openLink(linkCode); queue = emptyList(); gen++; overlay = ""; openSong(s) } catch (e: Exception) { qNote = null }
             onLinkDone()
+        }
+    }
+    // a YouTube / Spotify link shared to this app: open the song if it has been analysed, otherwise offer to keep it in the account for later
+    var shareAsk by remember { mutableStateOf<String?>(null) }
+    var shareNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(sharedText, signedIn) {
+        if (sharedText.isNotEmpty() && signedIn) {
+            val link = Regex("https?://\\S+").findAll(sharedText).map { it.value }.firstOrNull { it.contains("youtu") || it.contains("spotify.com") }
+            if (link == null) shareNote = "Share a YouTube or Spotify song link to open it here."
+            else try {
+                val s = api.liveCache(link)
+                if (s != null) { queue = emptyList(); gen++; overlay = ""; openSong(s) } else shareAsk = link
+            } catch (e: Exception) { shareNote = (e as? ApiError)?.msg ?: "Couldn't look that song up. Check your connection and try again." }
+            onSharedDone()
         }
     }
     val startQueue: (List<PItem>, Int) -> Unit = { items, at -> queue = items; goTo(at, 1) }
@@ -120,6 +140,28 @@ fun App(api: Api, refreshTick: Int, linkCode: String = "", onLinkDone: () -> Uni
         }
         else -> { SyncPurchases(api) { scope.launch { me = try { api.me() } catch (_: Exception) { me } } }; HomeScreen(api, me!!, recents, onSong = openSong, onLogout = { scope.launch { api.logout(); me = Me(false) } }, onRefresh = { scope.launch { me = try { api.me() } catch (_: Exception) { me } } }, onPlay = startQueue, startAction = homeAction, onStarted = { homeAction = "" }) }
     }
+    shareAsk?.let { l -> QueueOfferDialog(api, l) { shareAsk = null } }
+    shareNote?.let { n -> AlertDialog(onDismissRequest = { shareNote = null }, containerColor = Cal.panel, text = { Text(n) }, confirmButton = { TextButton(onClick = { shareNote = null }) { Text("OK") } }) }
+}
+
+/** A song that nobody has analysed on the website yet: offer to keep its link in the account, where the website lists it ready to analyse. */
+@Composable
+fun QueueOfferDialog(api: Api, link: String, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf("ask") }          // ask, sending, sent, failed
+    var info by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = { if (state != "sending") onClose() }, containerColor = Cal.panel,
+        title = { Text(if (state == "sent") "Sent to your account" else "Not analysed yet") },
+        text = { Text(when (state) {
+            "sent" -> (if (info.isNotBlank()) "\u201C$info\u201D is" else "That song is") + " now waiting in your account. On a computer, open chordalicious.co.nz in Chrome or Edge, sign in, press Import a song, then YouTube / Spotify link. It will be listed there. Once it has been analysed, it opens in this app too."
+            "failed" -> info
+            else -> "Nobody has analysed this song on the website yet, and new songs can't be analysed on a phone. Send it to your account to analyse later on a computer (Chrome or Edge)?\n\nNote: analysing a streaming link on the website uses one APRA AMCOS track licence (paid, and held in trust for APRA AMCOS). Uploading your own audio file to analyse is free.\n\nYou can also analyse it right here by playing it and letting your microphone listen, which is free, though it will be less accurate than the website."
+        }) },
+        confirmButton = {
+            if (state == "sent" || state == "failed") TextButton(onClick = onClose) { Text("OK") }
+            else TextButton(enabled = state == "ask", onClick = { state = "sending"; scope.launch { try { info = api.queueLink(link); state = "sent" } catch (e: Exception) { info = (e as? ApiError)?.msg ?: "Couldn't reach the server. Try again."; state = "failed" } } }) { Text(if (state == "sending") "Sending\u2026" else "Send to my account") }
+        },
+        dismissButton = { if (state == "ask") TextButton(onClick = onClose) { Text("Not now") } })
 }
 
 @Composable
@@ -174,6 +216,8 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     var showFavs by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
     var showRec by remember { mutableStateOf(false) }
+    var showListen by remember { mutableStateOf(false) }       // analyse a song by listening to it through the microphone
+    var queueLinkAsk by remember { mutableStateOf<String?>(null) }   // a pasted link nobody has analysed yet: offer to send it to the account
     // recognise a song playing nearby: listen through the microphone and ask the server's recognition database
     var listening by remember { mutableStateOf(false) }; var heardS by remember { mutableIntStateOf(0) }
     var idJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -263,6 +307,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         if (startAction.isNotEmpty()) onStarted()
     }
     if (showRec) { RecordScreen(api, onSong = { showRec = false; onSong(it) }, onBack = { showRec = false }); return }
+    if (showListen) { RecordScreen(api, onSong = { showListen = false; onSong(it) }, onBack = { showListen = false }, songMode = true); return }
     if (showPlaylists) { PlaylistsScreen(api, onPlay = onPlay, onBack = { showPlaylists = false; showFavs = true }); return }
     if (showFavs) { FavouritesScreen(api, onOpen = { onSong(it) }, onBack = { showFavs = false }, onPlaylists = { showFavs = false; showPlaylists = true }); return }
     hit?.let { h ->
@@ -294,12 +339,12 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         if (showLink) AlertDialog(onDismissRequest = { showLink = false }, containerColor = Cal.panel,
             title = { Text("Open a song from a link") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Paste a YouTube link. If someone has already analysed that song on the website, its chords open here. New songs are analysed on a computer, in Chrome or Edge.", fontSize = 13.sp, color = Cal.muted)
-                OutlinedTextField(value = linkText, onValueChange = { linkText = it }, singleLine = true, placeholder = { Text("https://youtu.be/…") }, modifier = Modifier.fillMaxWidth()) } },
+                Text("Paste a YouTube or Spotify link. If someone has already analysed that song on the website, its chords open here. If not, you can send it to your account to analyse on a computer (Chrome or Edge). Tip: in the YouTube or Spotify app, press Share and choose Chord-A-Licious.", fontSize = 13.sp, color = Cal.muted)
+                OutlinedTextField(value = linkText, onValueChange = { linkText = it }, singleLine = true, placeholder = { Text("https://youtu.be/… or open.spotify.com/…") }, modifier = Modifier.fillMaxWidth()) } },
             confirmButton = { TextButton(enabled = linkText.isNotBlank(), onClick = {
                 showLink = false; busy = true; msg = null
                 scope.launch {
-                    try { val s = api.liveCache(linkText); if (s == null) msg = "That song hasn't been analysed by Chord-A-Licious yet and is not currently usable in our mobile app. Paste this song into chordalicious.co.nz in your desktop browser and it will become available to play in the app" else onSong(s) }
+                    try { val s = api.liveCache(linkText); if (s == null) queueLinkAsk = linkText else onSong(s) }
                     catch (e: Exception) { msg = msgErr(e) }
                     busy = false
                 } }) { Text("Open song") } },
@@ -334,6 +379,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 confirmButton = { TextButton(onClick = { retryMsg = null; if (me.full) startRecognise() }) { Text("Try again") } },
                 dismissButton = { TextButton(onClick = { retryMsg = null }) { Text("Close") } })
         }
+        queueLinkAsk?.let { l -> QueueOfferDialog(api, l) { queueLinkAsk = null } }
         if (analysing) ListeningOverlay(quip, analysing = true) {
             api.cancelAnalysis(); analyseJob?.cancel(); analyseJob = null; analysing = false; busy = false; msg = "Cancelled."
         }
@@ -362,6 +408,13 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     GlowIcon(30.dp) { c, s -> EarGlyph(c, false, s) }
                     Text("Recognise a Song" + if (me.full) "" else " 🔒", fontSize = 15.sp, color = androidx.compose.ui.graphics.Color(0xFFF1F5F9), fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Tile3D({ showListen = true }, Modifier.fillMaxWidth().height(66.dp), enabled = !busy && !listening) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlowIcon(30.dp) { c, s -> MicGlyph(c, s) }
+                    Column { Text("Analyse a Playing Song", fontSize = 15.sp, color = androidx.compose.ui.graphics.Color(0xFFF1F5F9), fontWeight = FontWeight.SemiBold)
+                        Text("Listen through the microphone", fontSize = 11.sp, color = Cal.muted) }
                 }
             }
             msg?.let { Text(it, color = Cal.bad) }

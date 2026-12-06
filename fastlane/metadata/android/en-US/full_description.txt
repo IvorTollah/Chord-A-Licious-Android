@@ -15,6 +15,6 @@ Free covers the basics. Pro (NZ$2 a month or NZ$20 a year, with a 30 day free tr
 <b>How it works</b>
 The chord analysis runs on the Chord-A-Licious server (chordalicious.co.nz), so the app needs an internet connection and a free account. Audio you open is sent to the server to be analysed. See the privacy notes in the source repository.
 
-Streaming links are not analysed in the app; use the website for that. Songs already analysed there can be opened here from their YouTube link.
+Streaming links are not analysed in the app; use the website for that. Songs already analysed there open here when you paste or share their YouTube or Spotify link, and a new link can be sent to your account to analyse later on a computer. You can also analyse a song playing nearby through the microphone (less accurate than a file).
 
 Free software, GPL-3.0-or-later. No ads, no trackers, no analytics.

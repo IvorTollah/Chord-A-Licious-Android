@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -20,7 +21,7 @@ import kotlinx.coroutines.launch
 
 /** Lists kept on the account, so the website and the app show the same playlists. */
 data class PItem(val id: String, val title: String, val artist: String)
-data class PList(val name: String, val items: List<PItem>)
+data class PList(val name: String, val items: List<PItem>, val resume: String = "", val orig: List<String> = emptyList())      // resume: the song id a half-played playlist stopped on
 
 /** Passed to the song screen while a playlist is playing. */
 class QueueCtl(val label: String, val prev: () -> Unit, val next: () -> Unit)
@@ -34,6 +35,12 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
     var msg by remember { mutableStateOf<String?>(null) }
     var dirty by remember { mutableIntStateOf(0) }
     var picker by remember { mutableStateOf(false) }
+    var shaking by remember { mutableStateOf(false) }
+    var tmp by remember { mutableStateOf<List<PItem>?>(null) }                     // the mixed-up order shown while the slot machine spins
+    val jig = remember { androidx.compose.animation.core.Animatable(0f) }
+    var q by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var resumeAsk by remember { mutableIntStateOf(-1) }            // a half-played playlist: index of the song it stopped on
     var confirmDelete by remember { mutableStateOf(false) }
     var favs by remember { mutableStateOf<List<Fav>?>(null) }
 
@@ -55,12 +62,14 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
     androidx.activity.compose.BackHandler { onBack() }
     val cur = lists.getOrNull(sel)
 
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().graphicsLayer { rotationZ = jig.value; translationX = jig.value * 4f }.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹ Back") }
             Text("Playlists", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            SearchButton(q.isNotBlank()) { searching = true }
         }
         msg?.let { Text(it, color = Cal.bad) }
+        SearchChip(q, "songs in this playlist") { q = "" }
         if (!loaded && msg == null) Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) { CircularProgressIndicator() }
         if (loaded && cur != null) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -71,15 +80,42 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
             }
             OutlinedTextField(cur.name, { v -> change { it.copy(name = v.take(80)) } }, label = { Text("Playlist name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { onPlay(cur.items, 0) }, enabled = cur.items.isNotEmpty()) { Text("▶ Play playlist") }
-                OutlinedButton(onClick = { picker = true; if (favs == null) scope.launch { try { favs = api.favourites() } catch (e: ApiError) { msg = e.msg } catch (_: Exception) { msg = "Couldn't load your Favourites." } } }) { Text("+ Add songs") }
+                Button(onClick = { val k = cur.items.indexOfFirst { it.id == cur.resume }; if (cur.resume.isNotBlank() && k > 0) resumeAsk = k else onPlay(cur.items, 0) }, enabled = cur.items.isNotEmpty(), contentPadding = PaddingValues(horizontal = 10.dp)) { Text("▶ Play playlist", fontSize = 13.sp, maxLines = 1, softWrap = false) }
+                OutlinedButton(onClick = { picker = true; if (favs == null) scope.launch { try { favs = api.favourites() } catch (e: ApiError) { msg = e.msg } catch (_: Exception) { msg = "Couldn't load your Favourites." } } }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("+ Add songs", fontSize = 13.sp, maxLines = 1, softWrap = false) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = Cal.bad) }
+                TextButton(onClick = { confirmDelete = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Delete", color = Cal.bad, fontSize = 13.sp, maxLines = 1, softWrap = false) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(enabled = !shaking && cur.items.size > 1, onClick = {
+                    val before = cur.items
+                    var mixed = before.shuffled(); var tries = 0
+                    while (tries < 20 && mixed.map { it.id } == before.map { it.id }) { mixed = before.shuffled(); tries++ }
+                    shaking = true
+                    scope.launch {
+                        for (n in 1..14) {
+                            tmp = before.shuffled()
+                            jig.animateTo(if (n % 2 == 0) 0.9f else -0.9f, androidx.compose.animation.core.tween(60 + n * 6))
+                        }
+                        jig.animateTo(0f, androidx.compose.animation.core.tween(80))
+                        tmp = null
+                        change { p -> p.copy(items = mixed, resume = "", orig = if (p.orig.isEmpty()) before.map { it.id } else p.orig) }
+                        shaking = false
+                    }
+                }) { Text("🎰 Shake it up", maxLines = 1, softWrap = false) }
+                if (cur.orig.isNotEmpty()) OutlinedButton(enabled = !shaking, onClick = {
+                    change { p ->
+                        val byId = p.items.associateBy { it.id }
+                        val back = p.orig.mapNotNull { byId[it] }
+                        p.copy(items = back + p.items.filter { it.id !in p.orig }, resume = "", orig = emptyList())
+                    }
+                }) { Text("↶ Restore old order", maxLines = 1, softWrap = false) }
             }
             Text("Songs play in this order. Tap a song to start from it. Playlists are shared with the website.", color = Cal.muted, fontSize = 12.sp)
             if (cur.items.isEmpty()) Text("Nothing here yet. Press “+ Add songs”.", color = Cal.muted)
-            cur.items.forEachIndexed { i, it ->
-                Panel(Modifier.fillMaxWidth().clickable { onPlay(cur.items, i) }, pad = 10.dp, space = 2.dp) {
+            else if (q.isNotBlank() && cur.items.none { searchHit(q, it.title, it.artist) }) Text("No songs in this playlist match that search.", color = Cal.muted)
+            (tmp ?: cur.items).forEachIndexed { i, it ->
+                if (q.isNotBlank() && !searchHit(q, it.title, it.artist)) return@forEachIndexed
+                Panel(Modifier.fillMaxWidth().clickable(enabled = tmp == null) { onPlay(cur.items, i) }, pad = 10.dp, space = 2.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("${i + 1}", color = Cal.muted, modifier = Modifier.width(24.dp))
                         Column(Modifier.weight(1f)) {
@@ -87,14 +123,20 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
                             if (it.artist.isNotBlank()) Text(it.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1)
                         }
                         val sm = Modifier.size(34.dp, 30.dp)
-                        NavBtn(onClick = { if (i > 0) change { p -> p.copy(items = p.items.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }) } }, modifier = sm, enabled = i > 0) { c -> Text("▲", color = c, fontSize = 12.sp) }
-                        NavBtn(onClick = { if (i < cur.items.size - 1) change { p -> p.copy(items = p.items.toMutableList().also { l -> l.add(i + 1, l.removeAt(i)) }) } }, modifier = sm, enabled = i < cur.items.size - 1) { c -> Text("▼", color = c, fontSize = 12.sp) }
+                        NavBtn(onClick = { if (i > 0) change { p -> p.copy(items = p.items.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }) } }, modifier = sm, enabled = i > 0 && tmp == null) { c -> Text("▲", color = c, fontSize = 12.sp) }
+                        NavBtn(onClick = { if (i < cur.items.size - 1) change { p -> p.copy(items = p.items.toMutableList().also { l -> l.add(i + 1, l.removeAt(i)) }) } }, modifier = sm, enabled = i < cur.items.size - 1 && tmp == null) { c -> Text("▼", color = c, fontSize = 12.sp) }
                         NavBtn(onClick = { change { p -> p.copy(items = p.items.filterIndexed { k, _ -> k != i }) } }, modifier = sm) { c -> Text("✕", color = c, fontSize = 12.sp) }
                     }
                 }
             }
         }
     }
+    if (searching) SearchDialog("Search playlist", q, { q = it }) { searching = false }
+    if (resumeAsk > 0 && cur != null && resumeAsk < cur.items.size) AlertDialog(onDismissRequest = { resumeAsk = -1 }, containerColor = Cal.panel,
+        title = { Text("Carry on where you left off?") },
+        text = { Text("You stopped part-way through this playlist, at song ${resumeAsk + 1} of ${cur.items.size}: ${cur.items[resumeAsk].title}.") },
+        confirmButton = { TextButton(onClick = { val k = resumeAsk; resumeAsk = -1; onPlay(cur.items, k) }) { Text("Continue from song ${resumeAsk + 1}") } },
+        dismissButton = { Row { TextButton(onClick = { resumeAsk = -1; onPlay(cur.items, 0) }) { Text("Start again") }; TextButton(onClick = { resumeAsk = -1 }) { Text("Cancel") } } })
     if (confirmDelete && cur != null) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = Cal.panel,
         title = { Text("Delete “${cur.name}”?") }, text = { Text("The songs stay in your Favourites.") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; lists.removeAt(sel); if (lists.isEmpty()) lists.add(PList("My playlist", emptyList())); sel = sel.coerceIn(0, lists.size - 1); dirty++ }) { Text("Delete", color = Cal.bad) } },

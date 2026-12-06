@@ -33,7 +33,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 @Composable
 fun ChordDiagram(name: String, shape: Shape?, left: Boolean, width: Dp = 84.dp, highlight: Boolean = false, beats: Int? = null, capo: Int = 0, dim: Boolean = false) {
     Column(Modifier.alpha(if (dim) 0.55f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {            // one name-row height for every diagram, so a playing chord and its neighbours line up
             Text(name, fontSize = if (highlight) 18.sp else 14.sp, fontWeight = FontWeight.Bold, color = if (highlight) Cal.text else Cal.muted)
             if (beats != null) Text("$beats", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Cal.bg, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(Cal.steel).widthIn(min = 24.dp).padding(horizontal = 4.dp, vertical = 1.dp))
@@ -100,28 +100,28 @@ fun ChordDiagram(name: String, shape: Shape?, left: Boolean, width: Dp = 84.dp, 
 
 /** A silver, glowing progress bar you can tap or drag. */
 @Composable
-fun SilverProgress(fraction: Float, onChange: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun SilverProgress(fraction: Float, onChange: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onTap: (() -> Unit)? = null, track: androidx.compose.ui.unit.Dp = 8.dp, knob: Float = 1f) {
     var w by remember { mutableIntStateOf(1) }
     val silver = Color(0xFFD7DEE8)
     Canvas(modifier.fillMaxWidth().height(40.dp).onSizeChanged { w = it.width.coerceAtLeast(1) }
-        .pointerInput(enabled) { if (enabled) detectTapGestures { o -> onChange((o.x / w).coerceIn(0f, 1f)); onDone() } }
+        .pointerInput(enabled, onTap != null) { if (enabled) detectTapGestures { o -> if (onTap != null) onTap() else { onChange((o.x / w).coerceIn(0f, 1f)); onDone() } } }
         .pointerInput(enabled) {
             if (enabled) detectHorizontalDragGestures(onDragEnd = { onDone() }, onDragCancel = { onDone() }) { change, _ ->
                 change.consume(); onChange((change.position.x / w).coerceIn(0f, 1f))
             }
         }) {
-        val cy = size.height / 2; val th = 8.dp.toPx(); val x = size.width * fraction.coerceIn(0f, 1f)
+        val cy = size.height / 2; val th = track.toPx(); val x = size.width * fraction.coerceIn(0f, 1f)
         drawRoundRect(Color(0xFF1E293B), Offset(0f, cy - th / 2), Size(size.width, th), CornerRadius(th / 2))
         if (x > 0f) {
             for ((k, a) in listOf(16f to 0.06f, 11f to 0.11f, 6f to 0.2f)) {
-                val e = k.dp.toPx()
+                val e = (k * knob).dp.toPx()
                 drawRoundRect(silver.copy(alpha = a), Offset(0f, cy - th / 2 - e / 2), Size(x, th + e), CornerRadius((th + e) / 2))
             }
             drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFF1F5F9), Color(0xFF94A3B8), Color(0xFFE2E8F0)), cy - th / 2, cy + th / 2),
                 Offset(0f, cy - th / 2), Size(x, th), CornerRadius(th / 2))
-            drawCircle(silver.copy(alpha = 0.12f), 20.dp.toPx(), Offset(x, cy))
-            drawCircle(silver.copy(alpha = 0.25f), 13.dp.toPx(), Offset(x, cy))
-            drawCircle(Color(0xFFF8FAFC), 7.dp.toPx(), Offset(x, cy))
+            drawCircle(silver.copy(alpha = 0.12f), (20 * knob).dp.toPx(), Offset(x, cy))
+            drawCircle(silver.copy(alpha = 0.25f), (13 * knob).dp.toPx(), Offset(x, cy))
+            drawCircle(Color(0xFFF8FAFC), (7 * knob).dp.toPx(), Offset(x, cy))
         }
     }
 }

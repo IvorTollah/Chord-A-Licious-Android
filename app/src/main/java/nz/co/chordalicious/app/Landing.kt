@@ -116,7 +116,7 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, onCancel: () -> U
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Box(Modifier.weight(0.8f), Alignment.Center) { ListeningBadge(ring, pulse, 190.dp, 96.dp) }
                     Column(Modifier.weight(1.4f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text(if (analysing) "Analysing chords in the background…" else "Listening to your song…", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
+                        Text(if (analysing) "Analysing chords in the background…" else "Listening to your song…", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(10.dp))
                         if (analysing) AnalysingBar() else ListeningBars(phase, 56.dp)
                         Spacer(Modifier.height(10.dp))
@@ -129,7 +129,7 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, onCancel: () -> U
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     ListeningBadge(ring, pulse, 220.dp, 112.dp)
                     Spacer(Modifier.height(20.dp))
-                    Text(if (analysing) "Analysing chords in the background…" else "Listening to your song…", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
+                    Text(if (analysing) "Analysing chords in the background…" else "Listening to your song…", fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
                     if (analysing) AnalysingBar() else ListeningBars(phase, 96.dp)
                     Spacer(Modifier.height(22.dp))

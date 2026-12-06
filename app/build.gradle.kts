@@ -10,8 +10,8 @@ android {
         applicationId = "nz.co.chordalicious.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 50
-        versionName = "0.9.23"
+        versionCode = 53
+        versionName = "0.9.26"
         buildConfigField("String", "SERVER", "\"https://chordalicious.co.nz\"")
     }
     flavorDimensions += "store"
@@ -22,7 +22,14 @@ android {
         create("play") { dimension = "store"; buildConfigField("boolean", "PLAY", "true") }
     }
     buildFeatures { compose = true; buildConfig = true }
-    buildTypes { release { isMinifyEnabled = gradle.startParameter.taskNames.any { it.contains("Play", ignoreCase = true) }; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }   // R8 is switched on for the Play flavour only (below); the F-Droid build stays plain and reproducible
+    buildTypes {
+        // Test build for trying features before a release: installs NEXT TO the real app (own name, own data). Add -PtestServer=http://192.168.x.x:8010 to point it at a test copy of the server.
+        debug {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            (project.findProperty("testServer") as String?)?.let { buildConfigField("String", "SERVER", "\"$it\"") }
+        }
+        release { isMinifyEnabled = gradle.startParameter.taskNames.any { it.contains("Play", ignoreCase = true) }; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }   // R8 is switched on for the Play flavour only (below); the F-Droid build stays plain and reproducible
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     dependenciesInfo { includeInApk = false; includeInBundle = false }   // F-Droid: no signed dependency blob
