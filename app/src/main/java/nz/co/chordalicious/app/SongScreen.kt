@@ -124,6 +124,31 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     var hideLyrics by remember(song.title, song.artist) { mutableStateOf(false) }       // Hide lyrics only lasts for the song it was chosen on
     var favId by remember { mutableStateOf(song.favId) }           // set once this song is one of the person's Favourites
 
+    // several different lyrics were found: the closest match is first and the person chooses
+    var lyricChoices by remember { mutableStateOf<List<Api.LyricOption>?>(null) }
+    lyricChoices?.let { choices ->
+        AlertDialog(onDismissRequest = { lyricChoices = null },
+            title = { Text("Choose the lyrics") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${choices.size} different sets of lyrics were found, closest match first. Tap the one that fits this song.", fontSize = 13.sp, color = Cal.muted)
+                choices.forEachIndexed { i, o ->
+                    Column(Modifier.fillMaxWidth().border(1.dp, Cal.border, RoundedCornerShape(10.dp)).clickable {
+                        lyricsOv = o.lines
+                        if (favId.isNotBlank()) scope.launch { try { api.setFavLyrics(favId, o.artist, o.title, false) } catch (_: Exception) {} }
+                        lyricChoices = null
+                    }.padding(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("${o.artist.ifBlank { "Unknown artist" }} – ${o.title.ifBlank { "Untitled" }}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false))
+                            if (i == 0 && o.exact) Text("Closest match", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF04210F), modifier = Modifier.background(Color(0xFF22C55E), RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 1.dp))
+                        }
+                        val secs = Math.round(o.duration).toInt()
+                        Text(listOf(o.album, "%d:%02d".format(secs / 60, secs % 60), "${o.lines.size} lines").filter { it.isNotBlank() }.joinToString("  ·  "), fontSize = 12.sp, color = Cal.muted)
+                        Text("“" + o.lines.take(2).joinToString(" / ") { it.text } + "”", fontSize = 12.sp, color = Cal.muted, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+            } },
+            confirmButton = { TextButton(onClick = { lyricChoices = null }) { Text("Cancel") } })
+    }
     if (lyricFind) {
         var fa by remember { mutableStateOf(song.artist) }; var ft by remember { mutableStateOf(song.title) }
         var busy by remember { mutableStateOf(false) }; var fmsg by remember { mutableStateOf("") }
@@ -139,9 +164,13 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 busy = true; fmsg = ""
                 scope.launch {
                     try {
-                        val found = api.findLyrics(fa.trim(), ft.trim(), song.duration)
-                        if (found.isEmpty()) { fmsg = "No synced lyrics found for that. Try another spelling or the song's more common title." }
-                        else { lyricsOv = found; if (favId.isNotBlank()) api.setFavLyrics(favId, fa.trim(), ft.trim(), false); lyricFind = false }
+                        val cur = song.lyrics.joinToString("\n") { it.text }
+                        val opts = api.findLyricOptions(fa.trim(), ft.trim(), song.duration).filter { o -> o.lines.joinToString("\n") { it.text } != cur }     // the lyrics already shown are not "different"
+                        when {
+                            opts.isEmpty() -> fmsg = if (cur.isBlank()) "No synced lyrics were found for that. Try another spelling or the song's more common title." else "No new lyrics were found. Try another spelling or the song's more common title."
+                            opts.size == 1 -> { lyricsOv = opts[0].lines; if (favId.isNotBlank()) api.setFavLyrics(favId, opts[0].artist.ifBlank { fa.trim() }, opts[0].title.ifBlank { ft.trim() }, false); lyricFind = false }
+                            else -> { lyricChoices = opts; lyricFind = false }
+                        }
                     } catch (e: Exception) { fmsg = "Could not reach the lyrics search. Check the connection and try again." }
                     busy = false
                 }
@@ -957,8 +986,8 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SvgIcon(ICON_LEFTY, 32f, 32f, 28.dp, Cal.steel); Text("Left handed", modifier = Modifier.weight(1f)); Switch(left, { left = it }, colors = silverSwitch) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SvgIcon(ICON_METRO, 24f, 24f, 28.dp, Cal.steel); Text("Metronome" + if (!full) " 🔒" else "", modifier = Modifier.weight(1f))
-                    Switch(metroOn, { if (!full) needPro("The metronome") else metroOn = it }, colors = silverSwitch) }
+                    SvgIcon(ICON_METRO, 24f, 24f, 28.dp, Cal.steel); Text("Metronome", modifier = Modifier.weight(1f))
+                    Switch(metroOn, { metroOn = it }, colors = silverSwitch) }
                 if (metroOn) {
                     val bpmNow = metroCustom ?: song.bpm.toInt()
                     Stepper("Metronome BPM", "$bpmNow" + if (metroCustom == null) " (song)" else "", locked = false,

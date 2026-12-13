@@ -303,7 +303,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     }
     // arriving from a song screen's Favourites or Open File button
     LaunchedEffect(startAction) {
-        when (startAction) { "favs" -> showFavs = true; "playlists" -> showPlaylists = true; "file" -> if (!busy) pick.launch(arrayOf("audio/*")) }
+        when (startAction) { "favs" -> showFavs = true; "playlists" -> showPlaylists = true; "file" -> if (!busy) pick.launch(arrayOf("audio/*", "video/*", "application/x-ms-wmv", "application/vnd.ms-asf")) }
         if (startAction.isNotEmpty()) onStarted()
     }
     if (showRec) { RecordScreen(api, onSong = { showRec = false; onSong(it) }, onBack = { showRec = false }); return }
@@ -361,7 +361,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                         val tint = if (kind == 0) androidx.compose.ui.graphics.Color(0xFF38BDF8) else androidx.compose.ui.graphics.Color(0xFFFF3B3B)
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(tint.copy(alpha = 0.12f))
                             .border(2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint, tint.copy(alpha = 0.35f))), RoundedCornerShape(22.dp))
-                            .clickable { showImport = false; if (kind == 0) pick.launch(arrayOf("audio/*")) else { linkText = ""; msg = null; showLink = true } }.padding(vertical = 20.dp, horizontal = 6.dp),
+                            .clickable { showImport = false; if (kind == 0) pick.launch(arrayOf("audio/*", "video/*", "application/x-ms-wmv", "application/vnd.ms-asf")) else { linkText = ""; msg = null; showLink = true } }.padding(vertical = 20.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Box(Modifier.height(78.dp), Alignment.Center) { ImportChoiceIcon(kind, 1.6f) }
                             GlowText(if (kind == 0) "Audio file" else "YouTube link", 15.sp, align = androidx.compose.ui.text.style.TextAlign.Center)

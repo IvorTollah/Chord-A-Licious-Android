@@ -10,8 +10,8 @@ android {
         applicationId = "nz.co.chordalicious.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 53
-        versionName = "0.9.26"
+        versionCode = 54
+        versionName = "0.9.27"
         buildConfigField("String", "SERVER", "\"https://chordalicious.co.nz\"")
     }
     flavorDimensions += "store"

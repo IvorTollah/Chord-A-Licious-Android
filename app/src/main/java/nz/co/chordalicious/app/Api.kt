@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import okio.source
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -194,14 +195,20 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         val cr = ctx.contentResolver
         var name = nameOverride ?: "song.mp3"
         if (nameOverride == null) cr.query(uri, null, null, null, null)?.use { c -> if (c.moveToFirst()) { val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (i >= 0) name = c.getString(i) } }
-        val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: throw ApiError("Couldn't read that file.")
-        upload(bytes, name, false)
+        cr.openInputStream(uri)?.close() ?: throw ApiError("Couldn't read that file.")
+        // streamed from the file, never held in memory: a long video is fine
+        val body = object : okhttp3.RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength(): Long = try { cr.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L } catch (_: Exception) { -1L }
+            override fun writeTo(sink: okio.BufferedSink) { cr.openInputStream(uri)?.use { sink.writeAll(it.source()) } ?: throw IOException("Couldn't read that file.") }
+        }
+        upload(body, name, false)
     }
 
     /** The person's own playing, recorded on the phone: sent as a recording (Pro). */
     suspend fun analyseRecording(file: File, title: String): Song = withContext(Dispatchers.IO) {
         val clean = title.replace(Regex("[^A-Za-z0-9 _()'-]"), "").trim().ifBlank { "My recording" }
-        upload(file.readBytes(), "$clean.m4a", true).copy(recording = true)
+        upload(file.readBytes().toRequestBody("application/octet-stream".toMediaType()), "$clean.m4a", true).copy(recording = true)
     }
 
     @Volatile private var activeCall: okhttp3.Call? = null
@@ -210,10 +217,10 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
     /** Stops an analysis that is in progress (the Cancel button on the listening screen). */
     fun cancelAnalysis() { cancelled = true; activeCall?.cancel() }
 
-    private suspend fun upload(bytes: ByteArray, name: String, recording: Boolean): Song {
+    private suspend fun upload(fileBody: okhttp3.RequestBody, name: String, recording: Boolean): Song {
         cancelled = false
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("file", name, bytes.toRequestBody("application/octet-stream".toMediaType())).build()
+            .addFormDataPart("file", name, fileBody).build()
         // A dropped connection (a stale one reused from the pool, or a hiccup on the way up) is retried on a fresh connection, as the website does.
         var attempt = 0
         while (true) {
@@ -284,6 +291,22 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         val j = http.newCall(Request.Builder().url(u).build()).execute().use { r -> if (!r.isSuccessful) throw detail(r); JSONObject(r.body!!.string()) }
         val ll = j.optJSONArray("lyric_lines") ?: return@withContext emptyList()
         (0 until ll.length()).mapNotNull { k -> val o = ll.optJSONObject(k) ?: return@mapNotNull null; val t = o.optString("text", ""); if (t.isBlank()) null else Lyric(o.optDouble("t", 0.0), t) }
+    }
+
+    /** One set of lyrics the server found for a song (several can be found; the person picks). */
+    data class LyricOption(val artist: String, val title: String, val album: String, val duration: Double, val exact: Boolean, val lines: List<Lyric>)
+
+    /** Every different set of synced lyrics for an artist and title, closest match first (empty when none). */
+    suspend fun findLyricOptions(artist: String, title: String, duration: Double): List<LyricOption> = withContext(Dispatchers.IO) {
+        val u = "$base/lyrics/options".toHttpUrl().newBuilder().addQueryParameter("artist", artist).addQueryParameter("title", title).addQueryParameter("duration", duration.toString()).build()
+        val j = http.newCall(Request.Builder().url(u).build()).execute().use { r -> if (!r.isSuccessful) throw detail(r); JSONObject(r.body!!.string()) }
+        val arr = j.optJSONArray("options") ?: return@withContext emptyList()
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val ll = o.optJSONArray("lines") ?: return@mapNotNull null
+            val lines = (0 until ll.length()).mapNotNull { k -> val x = ll.optJSONObject(k) ?: return@mapNotNull null; val t = x.optString("text", ""); if (t.isBlank()) null else Lyric(x.optDouble("t", 0.0), t) }
+            if (lines.isEmpty()) null else LyricOption(o.optString("artist"), o.optString("title"), o.optString("album"), o.optDouble("duration", 0.0), o.optBoolean("exact"), lines)
+        }
     }
 
     /** Remembers which artist/title a favourite's lyrics are looked up under (or that it should have none). */
