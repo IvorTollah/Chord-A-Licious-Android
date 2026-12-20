@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -83,6 +84,11 @@ val ICON_COUNTIN = listOf(
 val ICON_EYE = listOf(IconOp("M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z", sw = 1.6f), IconOp(circ(12f, 12f, 3f), sw = 1.6f))
 val ICON_STAR = listOf(IconOp("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", stroke = Color(0xFFFBBF24)))
 /** The same star filled in yellow: shown on the Favourites button once the open song is saved. */
+/** Home (a plain house), loop (two chasing arrows in a circle), slow (the website's clock) and cast (the Chromecast screen): drawn in whatever tint they are given. */
+val ICON_HOME = listOf(IconOp("M3 11.5 12 4l9 7.5", sw = 1.9f), IconOp("M5.5 10v10h13V10", sw = 1.9f), IconOp("M10 20v-5.5h4V20", sw = 1.9f))
+val ICON_LOOP = listOf(IconOp("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", sw = 2f), IconOp("M21 3v5h-5", sw = 2f), IconOp("M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", sw = 2f), IconOp("M8 16H3v5", sw = 2f))
+val ICON_CLOCK = listOf(IconOp(circ(12f, 12f, 9f), sw = 2.2f), IconOp("M12 7v5l3.2 2", sw = 2.2f))
+val ICON_CAST = listOf(IconOp("M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6", sw = 1.9f), IconOp("M2 12a9 9 0 0 1 8 8", sw = 1.9f), IconOp("M2 16a5 5 0 0 1 4 4", sw = 1.9f), IconOp("M2 20h.01", sw = 2.4f))
 val ICON_STAR_FILLED = listOf(IconOp("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", fill = Color(0xFFFBBF24), stroke = Color(0xFFFBBF24)))
 val ICON_PRINT = listOf(IconOp("M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2", stroke = Color(0xFF7DD3FC)), IconOp(rect(7f, 14f, 10f, 7f, 1f), stroke = Color(0xFF7DD3FC)))
 /** A guitar headstock with its tuning pegs. */
@@ -148,9 +154,29 @@ fun ImportChoiceIcon(kind: Int, k: Float = 2f) {
     val shape = RoundedCornerShape(50)
     if (kind == 0) Box(Modifier.shadow(10.dp, shape, ambientColor = Cal.steel, spotColor = Cal.steel).clip(shape)
         .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF0284C7), Color(0xFF19B86B)))).padding((14 * k / 2).dp), Alignment.Center) { SvgIcon(TRI_FIL, 28f, 26f, (28 * k).dp) }
-    else Box(Modifier.shadow(10.dp, shape, ambientColor = RED, spotColor = RED).clip(shape).background(RED).padding(horizontal = (16 * k / 2).dp, vertical = (12 * k / 2).dp), Alignment.Center) { SvgIcon(TRI_VID, 36f, 26f, (36 * k).dp) }
+    else Row(horizontalArrangement = Arrangement.spacedBy((6 * k).dp), verticalAlignment = Alignment.CenterVertically) {      // streaming link: the YouTube button and the Spotify circle
+        Box(Modifier.shadow(10.dp, shape, ambientColor = RED, spotColor = RED).clip(shape).background(RED).padding(horizontal = (11 * k / 2).dp, vertical = (8 * k / 2).dp), Alignment.Center) { SvgIcon(TRI_VID, 36f, 26f, (26 * k).dp) }
+        val green = Color(0xFF1DB954)
+        Box(Modifier.shadow(10.dp, CircleShape, ambientColor = green, spotColor = green).clip(CircleShape).background(green), Alignment.Center) {
+            SvgIcon(listOf(IconOp("M6 9.6c4.7-1.4 10-1 14.4 1.4", stroke = Color(0xFF0B1A10), sw = 2.4f), IconOp("M6.9 13.7c3.9-1.1 8-.7 11.5 1.1", stroke = Color(0xFF0B1A10), sw = 2.4f), IconOp("M7.8 17.4c3.1-.8 6.2-.5 8.9 1", stroke = Color(0xFF0B1A10), sw = 2.4f)), 26f, 26f, (30 * k).dp)
+        }
+    }
 }
 
+
+/** Button text with a fixed line height, centred, so every button in a row sits on the same line whatever glyphs it holds. */
+@Composable
+fun BtnText(text: String, color: Color, sp: Float = 12f) = Text(text, color = color, fontSize = sp.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+    style = androidx.compose.material3.LocalTextStyle.current.copy(lineHeight = (sp + 4).sp,
+        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both),
+        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
+
+/** "Options" with a little drawn up-arrow (a text arrow glyph comes from another font and sits off the line). */
+@Composable
+fun OptionsLabel(color: Color) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    BtnText("Options", color)
+    SvgIcon(listOf(IconOp("M5 16l7-8 7 8z", fill = color)), 24f, 24f, 10.dp)
+}
 
 /** A transport / action button that shows bright silver while it is pressed (no blue ripple). [strong] is the filled Play button; [active] gives a toggled colour. */
 @Composable

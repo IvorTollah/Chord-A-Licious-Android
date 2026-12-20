@@ -10,9 +10,10 @@ android {
         applicationId = "nz.co.chordalicious.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 54
-        versionName = "0.9.27"
+        versionCode = 55
+        versionName = "0.9.28"
         buildConfigField("String", "SERVER", "\"https://chordalicious.co.nz\"")
+        buildConfigField("String", "VERSION_LABEL", "\"$versionName\"")        // what the app shows when the logo is tapped
     }
     flavorDimensions += "store"
     productFlavors {
@@ -27,6 +28,7 @@ android {
         debug {
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
+            buildConfigField("String", "VERSION_LABEL", "\"0.9.28-test${project.findProperty("testNum") ?: ""}\"")
             (project.findProperty("testServer") as String?)?.let { buildConfigField("String", "SERVER", "\"$it\"") }
         }
         release { isMinifyEnabled = gradle.startParameter.taskNames.any { it.contains("Play", ignoreCase = true) }; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }   // R8 is switched on for the Play flavour only (below); the F-Droid build stays plain and reproducible

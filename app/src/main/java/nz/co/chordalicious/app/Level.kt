@@ -26,7 +26,7 @@ fun LevelCard(title: String, value: Float, lo: Float, hi: Float, step: Float, pr
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Cal.muted, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             Text("${Math.round(value * 100)}%", fontWeight = FontWeight.ExtraBold, fontSize = 44.sp, color = Cal.text, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             SilverProgress(((value - lo) / (hi - lo)).coerceIn(0f, 1f), { onValue(clamp(lo + it * (hi - lo))) }, {},
-                Modifier.fillMaxWidth().height(76.dp), track = 18.dp, knob = 2.1f)
+                Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 30.dp), track = 18.dp, knob = 2.1f)       // room at both ends so the glowing knob never touches the border
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((label, d) in listOf("−5" to -step * 5, "−1" to -step, "+1" to step, "+5" to step * 5))
                     OutlinedButton(onClick = { onValue(clamp(value + d)) }, modifier = Modifier.weight(1f).height(52.dp), contentPadding = PaddingValues(0.dp)) { Text(label, fontSize = 18.sp, fontWeight = FontWeight.Bold) }

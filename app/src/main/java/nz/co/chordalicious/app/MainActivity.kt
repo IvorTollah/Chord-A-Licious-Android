@@ -48,8 +48,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val api = Api(applicationContext)
+        if (BuildConfig.DEBUG) {                                   // test builds keep the last crash so it can be shown (and sent) when the app is opened again
+            val old = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { t, e ->
+                try { java.io.File(filesDir, "crash.txt").writeText(android.util.Log.getStackTraceString(e).take(6000)) } catch (_: Throwable) {}
+                old?.uncaughtException(t, e)
+            }
+        }
         linkCode.value = codeOf(intent); sharedLink.value = sharedOf(intent)
-        setContent { CalTheme { Surface(Modifier.fillMaxSize(), color = Cal.bg) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { App(api, refresh.intValue, linkCode.value, { linkCode.value = "" }, sharedLink.value) { sharedLink.value = "" } } } } }
+        val crashFile = java.io.File(filesDir, "crash.txt")
+        val crashText = mutableStateOf(if (BuildConfig.DEBUG && crashFile.exists()) try { crashFile.readText() } catch (_: Throwable) { "" } else "")
+        setContent { CalTheme { crashText.value.takeIf { it.isNotBlank() }?.let { tr ->
+            androidx.compose.material3.AlertDialog(onDismissRequest = { crashFile.delete(); crashText.value = "" }, title = { Text("The app crashed last time") },
+                text = { Text(tr, fontSize = 10.sp, lineHeight = 12.sp, modifier = Modifier.verticalScroll(rememberScrollState())) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, tr), "Send crash report")) }) { Text("Share") } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { crashFile.delete(); crashText.value = "" }) { Text("Close") } })
+        }; Surface(Modifier.fillMaxSize(), color = Cal.bg) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { App(api, refresh.intValue, linkCode.value, { linkCode.value = "" }, sharedLink.value) { sharedLink.value = "" } } } } }
     }
     // Stripe -> browser -> chordalicious://billing-done lands here: re-check the account.
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); val c = codeOf(intent); val sh = sharedOf(intent); if (c.isNotEmpty()) linkCode.value = c else if (sh.isNotEmpty()) sharedLink.value = sh else refresh.intValue++ }
@@ -116,7 +130,7 @@ fun App(api: Api, refreshTick: Int, linkCode: String = "", onLinkDone: () -> Uni
     val startQueue: (List<PItem>, Int) -> Unit = { items, at -> queue = items; goTo(at, 1) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("app", android.content.Context.MODE_PRIVATE) }
-    var welcome by remember { mutableStateOf(!prefs.getBoolean("welcomed", false)) }
+    var welcome by remember { mutableStateOf(false) }               // no landing page: the app opens straight to log in / create account (About still shows it)
     LaunchedEffect(refreshTick) { me = try { api.me() } catch (_: Exception) { Me(false) } }
     when {
         me == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
@@ -155,7 +169,7 @@ fun QueueOfferDialog(api: Api, link: String, onClose: () -> Unit) {
         text = { Text(when (state) {
             "sent" -> (if (info.isNotBlank()) "\u201C$info\u201D is" else "That song is") + " now waiting in your account. On a computer, open chordalicious.co.nz in Chrome or Edge, sign in, press Import a song, then YouTube / Spotify link. It will be listed there. Once it has been analysed, it opens in this app too."
             "failed" -> info
-            else -> "Nobody has analysed this song on the website yet, and new songs can't be analysed on a phone. Send it to your account to analyse later on a computer (Chrome or Edge)?\n\nNote: analysing a streaming link on the website uses one APRA AMCOS track licence (paid, and held in trust for APRA AMCOS). Uploading your own audio file to analyse is free.\n\nYou can also analyse it right here by playing it and letting your microphone listen, which is free, though it will be less accurate than the website."
+            else -> (if (link.contains("spotify")) "Spotify does not allow direct listening. Try a YouTube link for the same song: it can be played and analysed right here.\n\n" else "") + "Nobody has analysed this song on the website yet, and new songs can't be analysed on a phone. Send it to your account to analyse later on a computer (Chrome or Edge)?\n\nNote: analysing a streaming link on the website uses one APRA AMCOS track licence (paid, and held in trust for APRA AMCOS). Uploading your own audio file to analyse is free.\n\nYou can also analyse it right here by playing it and letting your microphone listen, which is free, though it will be less accurate than the website."
         }) },
         confirmButton = {
             if (state == "sent" || state == "failed") TextButton(onClick = onClose) { Text("OK") }
@@ -216,42 +230,85 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     var showFavs by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
     var showRec by remember { mutableStateOf(false) }
+    var showAnalyse by remember { mutableStateOf(false) }      // the Analyse a Song chooser: microphone or another app
+    var showCapture by remember { mutableStateOf(false) }
+    var capturePrev by remember { mutableStateOf<Song?>(null) }          // the saved chords found for a pasted link, offered alongside "Analyse again"
+    var captureChecking by remember { mutableStateOf(false) }      // a pasted link is being checked against songs analysed before
+    var captureVideo by remember { mutableStateOf("") }        // a YouTube video to play inside the app while it is analysed      // analyse the sound another app is playing on this phone
     var showListen by remember { mutableStateOf(false) }       // analyse a song by listening to it through the microphone
     var queueLinkAsk by remember { mutableStateOf<String?>(null) }   // a pasted link nobody has analysed yet: offer to send it to the account
     // recognise a song playing nearby: listen through the microphone and ask the server's recognition database
     var listening by remember { mutableStateOf(false) }; var heardS by remember { mutableIntStateOf(0) }
     var idJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var retryMsg by remember { mutableStateOf<String?>(null) }        // why recognising failed, with a "Try again?" offer
+    var micLevel by remember { mutableFloatStateOf(0f) }; var heardMs by remember { mutableIntStateOf(0) }; var micChecking by remember { mutableStateOf(false) }
+    val LISTEN_S = 30
     fun startRecognise() {
-        msg = null; retryMsg = null; listening = true; heardS = 0
+        msg = null; retryMsg = null; listening = true; heardS = 0; heardMs = 0; micLevel = 0f; micChecking = false
         idJob = scope.launch {
             var rec: android.media.AudioRecord? = null
             try {
+                val inRate = 44100                                   // the one rate every phone records at natively; it is halved below for the recogniser (no phone-side resampling)
                 val sr = 22050
-                val minBuf = android.media.AudioRecord.getMinBufferSize(sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
-                val mic = android.media.AudioRecord(android.media.MediaRecorder.AudioSource.MIC, sr, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, sr * 4))
+                val minBuf = android.media.AudioRecord.getMinBufferSize(inRate, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
+                // Music needs the raw sound. The ordinary microphone source runs the phone's voice clean-up (noise suppression and automatic gain), which treats a song playing nearby as noise and fades it out.
+                val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                val sources = ArrayList<Int>()
+                if (android.os.Build.VERSION.SDK_INT >= 24 && am.getProperty(android.media.AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true") sources.add(android.media.MediaRecorder.AudioSource.UNPROCESSED)
+                sources.add(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION); sources.add(android.media.MediaRecorder.AudioSource.MIC)
+                var mic: android.media.AudioRecord? = null
+                for (src in sources) {
+                    val m = try { android.media.AudioRecord(src, inRate, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, inRate * 2)) } catch (_: Exception) { null }
+                    if (m != null && m.state == android.media.AudioRecord.STATE_INITIALIZED) { mic = m; break } else try { m?.release() } catch (_: Exception) {}
+                }
+                if (mic == null) throw ApiError("Couldn't start the microphone.")
                 rec = mic
-                if (mic.state != android.media.AudioRecord.STATE_INITIALIZED) throw ApiError("Couldn't start the microphone.")
+                try { if (android.media.audiofx.NoiseSuppressor.isAvailable()) android.media.audiofx.NoiseSuppressor.create(mic.audioSessionId)?.enabled = false } catch (_: Exception) {}
+                try { if (android.media.audiofx.AutomaticGainControl.isAvailable()) android.media.audiofx.AutomaticGainControl.create(mic.audioSessionId)?.enabled = false } catch (_: Exception) {}
+                try { if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) android.media.audiofx.AcousticEchoCanceler.create(mic.audioSessionId)?.enabled = false } catch (_: Exception) {}
                 mic.startRecording()
-                val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(sr / 5 * 2)
+                val out = java.io.ByteArrayOutputStream(); val chunk = ShortArray(inRate / 10)       // 0.1 s at a time
                 var nextTry = 6; var working = false; var found: Api.Ident? = null; var failure: String? = null
                 var sawBusy = false; var noNet = false
-                while (found == null && failure == null && out.size() < sr * 2 * 30) {
-                    val n = withContext(Dispatchers.IO) { mic.read(buf, 0, buf.size) }
-                    if (n > 0) out.write(buf, 0, n)
-                    val secs = out.size() / (sr * 2); heardS = secs
+                fun send(snap: ByteArray) = scope.launch { try { val h = api.identify(snap); if (h.match) found = h else if (h.busy) sawBusy = true; noNet = false } catch (e: ApiError) { failure = e.msg } catch (_: Exception) { noNet = true } finally { working = false } }
+                var gotAny = false
+                while (found == null && failure == null && out.size() < sr * 2 * LISTEN_S) {
+                    val n = withContext(Dispatchers.IO) { mic.read(chunk, 0, chunk.size) }
+                    if (n < 0) throw ApiError("The microphone stopped working.")
+                    if (n > 0) {
+                        var sumSq = 0.0; val half = ByteArray((n / 2) * 2)
+                        for (i in 0 until n / 2) {                       // two samples averaged into one: 44.1 kHz down to 22.05 kHz
+                            val v = (chunk[2 * i] + chunk[2 * i + 1]) / 2
+                            half[2 * i] = (v and 0xFF).toByte(); half[2 * i + 1] = ((v shr 8) and 0xFF).toByte()
+                            sumSq += v.toDouble() * v
+                        }
+                        out.write(half)
+                        val rms = Math.sqrt(sumSq / maxOf(1, n / 2)) / 32768.0
+                        val db = 20.0 * Math.log10(rms + 1e-6)           // -60 dB (silence) to -12 dB (loud) across the meter
+                        val raw = ((db + 60.0) / 48.0).coerceIn(0.0, 1.0).toFloat()
+                        micLevel = if (raw > micLevel) raw else micLevel * 0.6f + raw * 0.4f
+                        if (raw > 0.05f) gotAny = true
+                    }
+                    val secs = out.size() / (sr * 2); heardS = secs; heardMs = (out.size() * 1000L / (sr * 2)).toInt()
                     if (secs >= nextTry && !working) {
                         nextTry = secs + 4; working = true
-                        val snap = out.toByteArray()
-                        launch { try { val h = api.identify(snap); if (h.match) found = h else if (h.busy) sawBusy = true; noNet = false } catch (e: ApiError) { failure = e.msg } catch (_: Exception) { noNet = true } finally { working = false } }
+                        send(out.toByteArray())
                     }
                 }
+                micLevel = 0f; micChecking = true
                 try { mic.stop() } catch (_: Exception) {}
+                if (found == null && failure == null) {                  // the microphone is off now; let the check in flight finish, then check everything heard
+                    var w = 0; while (working && w < 200) { delay(50); w++ }
+                    if (found == null && failure == null && out.size() >= sr * 2 * 3) {
+                        working = true; send(out.toByteArray()).join()
+                    }
+                }
                 val hit = found
                 if (failure != null) msg = failure
                 else if (hit == null) retryMsg =
                     if (noNet) "Couldn't reach the Chord-A-Licious server. Check your connection and try again."
                     else if (sawBusy) "The Chord-A-Licious server is busy right now, so your song couldn't be checked. Give it a moment and try again."
+                    else if (!gotAny) "The microphone heard almost nothing. Check that nothing is covering it, turn the music up a little and hold your phone close to the speaker."
                     else "Couldn't recognise that song. Hold your phone right next to the speaker, away from other noise. It may also not be in the Chord-A-Licious recognition database yet."
                 else {
                     val s = api.liveCacheKey(hit.key, if (hit.key.startsWith("yt:")) "https://www.youtube.com/watch?v=" + hit.key.removePrefix("yt:") else "")
@@ -260,7 +317,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             } catch (e: kotlinx.coroutines.CancellationException) { throw e
             } catch (e: ApiError) { msg = e.msg
             } catch (e: Exception) { msg = "Couldn't listen (" + (e.message ?: e.javaClass.simpleName) + ")." }
-            finally { try { rec?.release() } catch (_: Exception) {}; listening = false }
+            finally { try { rec?.stop() } catch (_: Exception) {}; try { rec?.release() } catch (_: Exception) {}; listening = false; micChecking = false; micLevel = 0f }
         }
     }
     val askMicId = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
@@ -307,6 +364,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         if (startAction.isNotEmpty()) onStarted()
     }
     if (showRec) { RecordScreen(api, onSong = { showRec = false; onSong(it) }, onBack = { showRec = false }); return }
+    if (showCapture) { CaptureScreen(api, video = captureVideo, checking = captureChecking, previous = capturePrev, onSong = { showCapture = false; captureVideo = ""; capturePrev = null; onSong(it) }, onBack = { showCapture = false; captureVideo = ""; capturePrev = null }); return }
     if (showListen) { RecordScreen(api, onSong = { showListen = false; onSong(it) }, onBack = { showListen = false }, songMode = true); return }
     if (showPlaylists) { PlaylistsScreen(api, onPlay = onPlay, onBack = { showPlaylists = false; showFavs = true }); return }
     if (showFavs) { FavouritesScreen(api, onOpen = { onSong(it) }, onBack = { showFavs = false }, onPlaylists = { showFavs = false; showPlaylists = true }); return }
@@ -324,7 +382,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         var account by remember { mutableStateOf(false) }
         var plans by remember { mutableStateOf(false) }
-        BrandPill()
+        BrandPill(Modifier.clickable { android.widget.Toast.makeText(ctx, "Chord-A-Licious version ${BuildConfig.VERSION_LABEL} (build ${BuildConfig.VERSION_CODE})", android.widget.Toast.LENGTH_LONG).show() })       // tap the logo to see which version this is
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(me.email, fontSize = 13.sp, color = Cal.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 6.dp))
             val orange = androidx.compose.ui.graphics.Color(0xFFFB923C)
@@ -339,16 +397,58 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         if (showLink) AlertDialog(onDismissRequest = { showLink = false }, containerColor = Cal.panel,
             title = { Text("Open a song from a link") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Paste a YouTube or Spotify link. If someone has already analysed that song on the website, its chords open here. If not, you can send it to your account to analyse on a computer (Chrome or Edge). Tip: in the YouTube or Spotify app, press Share and choose Chord-A-Licious.", fontSize = 13.sp, color = Cal.muted)
+                Text("Paste your link here, previously analysed song chords will appear automatically.\n\nIf not then this app will play the song and analyse the audio feed directly, no microphone involved.\n\nEach pasted link will cost you one APRA AMCOS license fee (~18c NZ), you can buy a license track pack from our website www.chordalicious.co.nz.\n\nSpotify does not allow direct audio monitoring, try a YouTube link instead or upload the file directly from your own library for free", fontSize = 13.sp, color = Cal.muted)
                 OutlinedTextField(value = linkText, onValueChange = { linkText = it }, singleLine = true, placeholder = { Text("https://youtu.be/… or open.spotify.com/…") }, modifier = Modifier.fillMaxWidth()) } },
             confirmButton = { TextButton(enabled = linkText.isNotBlank(), onClick = {
-                showLink = false; busy = true; msg = null
+                showLink = false; msg = null
+                val vid = Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})").find(linkText.trim())?.groupValues?.get(1)
+                if (vid != null && android.os.Build.VERSION.SDK_INT >= 29) {
+                    captureVideo = vid; capturePrev = null; captureChecking = true; showCapture = true                  // the screen opens at once; whether the song was analysed before is checked behind it
+                    scope.launch {
+                        try { val s = api.liveCache(linkText); if (s != null && showCapture) capturePrev = s }
+                        catch (_: Exception) { }
+                        captureChecking = false
+                    }
+                } else {
+                busy = true
                 scope.launch {
-                    try { val s = api.liveCache(linkText); if (s == null) queueLinkAsk = linkText else onSong(s) }
+                    try {
+                        android.widget.Toast.makeText(ctx, "Looking that song up…", android.widget.Toast.LENGTH_SHORT).show()
+                        val s = api.liveCache(linkText)
+                        if (s != null) onSong(s) else queueLinkAsk = linkText
+                    }
                     catch (e: Exception) { msg = msgErr(e) }
                     busy = false
-                } }) { Text("Open song") } },
+                } }
+                }) { Text("Open song") } },
             dismissButton = { TextButton(onClick = { showLink = false }) { Text("Cancel") } })
+        if (showAnalyse) androidx.compose.ui.window.Dialog(onDismissRequest = { showAnalyse = false }) {
+            val shape = RoundedCornerShape(28.dp)
+            Column(Modifier.fillMaxWidth().shadow(20.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0xFF19FF5C), spotColor = Cal.steel).clip(shape)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF17264A), androidx.compose.ui.graphics.Color(0xFF0A1222))))
+                .border(2.5.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF19FF5C), Cal.steel, androidx.compose.ui.graphics.Color(0xFFA78BFA))), shape).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                GlowText("Analyse a song", 26.sp)
+                Text("Where is the song playing?", fontSize = 14.sp, color = Cal.muted)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    for (kind in 0..1) {
+                        val tint = if (kind == 0) androidx.compose.ui.graphics.Color(0xFF38BDF8) else androidx.compose.ui.graphics.Color(0xFF19FF5C)
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(tint.copy(alpha = 0.12f))
+                            .border(2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint, tint.copy(alpha = 0.35f))), RoundedCornerShape(22.dp))
+                            .clickable { showAnalyse = false; if (kind == 0) showListen = true else showCapture = true }.padding(vertical = 20.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.height(56.dp), Alignment.Center) {
+                                if (kind == 0) GlowIcon(48.dp) { c, sz -> MicGlyph(c, sz) }
+                                else GlowOutline(listOf(IconOp("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", sw = 1.6f)), 24f, 24f, 48.dp)
+                            }
+                            GlowText(if (kind == 0) "Microphone" else "Direct from another app", 14.sp, align = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(if (kind == 0) "Hear it through the room" else "YouTube, Spotify and more. Clean sound, 1 track", fontSize = 11.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                }
+                TextButton(onClick = { showAnalyse = false }) { GlowText("Cancel", 16.sp, weight = FontWeight.SemiBold) }
+            }
+        }
         if (showImport) androidx.compose.ui.window.Dialog(onDismissRequest = { showImport = false }) {
             val shape = RoundedCornerShape(28.dp)
             Column(Modifier.fillMaxWidth().shadow(20.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0xFF19FF5C), spotColor = Cal.steel).clip(shape)
@@ -364,14 +464,14 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                             .clickable { showImport = false; if (kind == 0) pick.launch(arrayOf("audio/*", "video/*", "application/x-ms-wmv", "application/vnd.ms-asf")) else { linkText = ""; msg = null; showLink = true } }.padding(vertical = 20.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Box(Modifier.height(78.dp), Alignment.Center) { ImportChoiceIcon(kind, 1.6f) }
-                            GlowText(if (kind == 0) "Audio file" else "YouTube link", 15.sp, align = androidx.compose.ui.text.style.TextAlign.Center)
+                            GlowText(if (kind == 0) "Audio file" else "Streaming link", 15.sp, align = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }
                 TextButton(onClick = { showImport = false }) { GlowText("Cancel", 16.sp, weight = FontWeight.SemiBold) }
             }
         }
-        if (listening) ListeningOverlay("Listening to the room… $heardS s\nHold your phone close to the music") {
+        if (listening) ListeningOverlay("Hold your phone close to the music", mic = MicState(LISTEN_S, heardMs, micLevel, micChecking)) {
             idJob?.cancel(); idJob = null; listening = false
         }
         retryMsg?.let { why ->
@@ -410,11 +510,11 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                     Text("Recognise a Song" + if (me.full) "" else " 🔒", fontSize = 15.sp, color = androidx.compose.ui.graphics.Color(0xFFF1F5F9), fontWeight = FontWeight.SemiBold)
                 }
             }
-            Tile3D({ showListen = true }, Modifier.fillMaxWidth().height(66.dp), enabled = !busy && !listening) {
+            Tile3D({ if (android.os.Build.VERSION.SDK_INT >= 29) showAnalyse = true else showListen = true }, Modifier.fillMaxWidth().heightIn(min = 66.dp), enabled = !busy && !listening) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     GlowIcon(30.dp) { c, s -> MicGlyph(c, s) }
-                    Column { Text("Analyse a Playing Song", fontSize = 15.sp, color = androidx.compose.ui.graphics.Color(0xFFF1F5F9), fontWeight = FontWeight.SemiBold)
-                        Text("Listen through the microphone", fontSize = 11.sp, color = Cal.muted) }
+                    Column { Text("Analyse a Song", fontSize = 15.sp, color = androidx.compose.ui.graphics.Color(0xFFF1F5F9), fontWeight = FontWeight.SemiBold)
+                        Text("Microphone or another app", fontSize = 11.sp, color = Cal.muted, maxLines = 1) }
                 }
             }
             msg?.let { Text(it, color = Cal.bad) }
@@ -470,7 +570,7 @@ fun AccountDialog(api: Api, shown: Me, onClose: () -> Unit) {
 @Composable
 fun PlansDialog(me: Me, onClose: () -> Unit) {
     val rows = listOf(
-        Triple("Analyse streaming links*", "Pay per track***", "Pay per track***"),
+        Triple("Analyse streaming links*", "Pay 18c APRA AMCOS licence fee per track***", "Pay 18c APRA AMCOS licence fee per track***"),
         Triple("Record yourself playing", "Not included", "Included"),
         Triple("Saved favourites", "Up to 50", "Unlimited"),
         Triple("Print or save as PDF", "10 a day", "Unlimited"),
@@ -486,7 +586,7 @@ fun PlansDialog(me: Me, onClose: () -> Unit) {
         Triple("Edit a chord's finger shape", "Unlimited, open and barre shapes only", "Unlimited, all shapes"),
         Triple("Slow a measure", "One per song", "Any measures"),
         Triple("Drag and loop", "Included", "Included"),
-        Triple("Metronome", "Not included", "Included"),
+        Triple("Metronome", "Included", "Included"),
         Triple("Lyric alignment", "Not included", "Included"),
         Triple("Busker mode", "Included", "Included"))
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {

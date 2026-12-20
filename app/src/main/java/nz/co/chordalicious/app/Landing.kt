@@ -49,9 +49,9 @@ private val GREEN = Color(0xFF19FF5C)
 @Composable
 fun BrandPill(modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(50)
-    Row(modifier.fillMaxWidth().shadow(14.dp, shape, ambientColor = GREEN.copy(alpha = 0.5f), spotColor = Cal.steel.copy(alpha = 0.5f))
+    Row(modifier.fillMaxWidth().shadow(14.dp, shape, ambientColor = Color(0xFFCBD5E1).copy(alpha = 0.45f), spotColor = Color(0xFFCBD5E1).copy(alpha = 0.45f))
         .clip(shape).background(Brush.horizontalGradient(listOf(Color(0xFF0A1A2A), Color(0xFF0B2420))))
-        .border(2.5.dp, Brush.horizontalGradient(listOf(GREEN, Cal.steel)), shape).padding(start = 10.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
+        .border(2.5.dp, Brush.horizontalGradient(listOf(Color(0xFFF1F5F9), Color(0xFF8A99B0), Color(0xFFE2E8F0), Color(0xFF8A99B0), Color(0xFFF1F5F9))), shape).padding(start = 10.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Image(painterResource(R.drawable.badge), contentDescription = "Chord-A-Licious", modifier = Modifier.size(68.dp))
         Text("Chord-A-Licious", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
@@ -105,20 +105,21 @@ private fun AnalysingBar() {
 /** A full-screen "listening" scene: a pulsing badge, dancing equaliser bars and the rock-and-roll quips, with a Cancel button.
  *  Upright it stacks everything in a column; on its side the badge sits on the left and the words, bars and button on the right, so nothing is pushed off the screen. */
 @Composable
-fun ListeningOverlay(quip: String, analysing: Boolean = false, onCancel: () -> Unit) {
+fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = null, onCancel: () -> Unit) {
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         val t = rememberInfiniteTransition(label = "listen")
         val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "phase")
         val pulse by t.animateFloat(0.9f, 1.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
         val ring by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "ring")
+        val progress = mic?.let { (it.heardMs / (it.totalS * 1000f)).coerceIn(0f, 1f) }
         BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xF2060B14), Color(0xF20B1D2E), Color(0xF2060B14)))).padding(24.dp)) {
             if (maxWidth > maxHeight) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Box(Modifier.weight(0.8f), Alignment.Center) { ListeningBadge(ring, pulse, 190.dp, 96.dp) }
+                    Box(Modifier.weight(0.8f), Alignment.Center) { ListeningBadge(ring, pulse, 190.dp, 96.dp, progress) }
                     Column(Modifier.weight(1.4f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text(if (analysing) "Analysing chords in the background…" else "Listening to your song…", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
+                        Text(if (analysing) "Analysing chords in the background…" else if (mic != null) "Listening for a song…" else "Listening to your song…", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(10.dp))
-                        if (analysing) AnalysingBar() else ListeningBars(phase, 56.dp)
+                        if (analysing) AnalysingBar() else if (mic != null) MicPanel(mic, 44.dp) else ListeningBars(phase, 56.dp)
                         Spacer(Modifier.height(10.dp))
                         Text(quip, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Cal.steel, textAlign = TextAlign.Center, minLines = 2)
                         Spacer(Modifier.height(12.dp))
@@ -127,11 +128,11 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, onCancel: () -> U
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    ListeningBadge(ring, pulse, 220.dp, 112.dp)
+                    ListeningBadge(ring, pulse, 220.dp, 112.dp, progress)
                     Spacer(Modifier.height(20.dp))
-                    Text(if (analysing) "Analysing chords in the background…" else "Listening to your song…", fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
+                    Text(if (analysing) "Analysing chords in the background…" else if (mic != null) "Listening for a song…" else "Listening to your song…", fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
-                    if (analysing) AnalysingBar() else ListeningBars(phase, 96.dp)
+                    if (analysing) AnalysingBar() else if (mic != null) MicPanel(mic, 64.dp) else ListeningBars(phase, 96.dp)
                     Spacer(Modifier.height(22.dp))
                     Text(quip, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Cal.steel, textAlign = TextAlign.Center, minLines = 2, modifier = Modifier.padding(horizontal = 12.dp))
                     Spacer(Modifier.height(26.dp))
@@ -143,10 +144,16 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, onCancel: () -> U
 }
 
 @Composable
-private fun ListeningBadge(ring: Float, pulse: Float, size: androidx.compose.ui.unit.Dp, badge: androidx.compose.ui.unit.Dp) {
+private fun ListeningBadge(ring: Float, pulse: Float, size: androidx.compose.ui.unit.Dp, badge: androidx.compose.ui.unit.Dp, progress: Float? = null) {
     Box(Modifier.size(size), Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            for (k in 0..2) {                                   // rings that spread out from the badge and fade
+            if (progress != null) {                              // the countdown: a ring that empties as the microphone's time runs out
+                val w = 9.dp.toPx(); val d = this.size.minDimension - w
+                drawArc(Color(0x33CBD5E1), -90f, 360f, false, Offset(w / 2, w / 2), Size(d, d), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                val left = 1f - progress
+                drawArc(if (left > 0.2f) GREEN else Color(0xFFFFB020), -90f, 360f * left, false, Offset(w / 2, w / 2), Size(d, d), style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            }
+            if (progress == null) for (k in 0..2) {             // rings that spread out from the badge and fade
                 val f = (ring + k / 3f) % 1f
                 drawCircle((if (k == 1) GREEN else Cal.steel).copy(alpha = (1f - f) * 0.5f), this.size.minDimension / 2 * (0.5f + 0.5f * f), center, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
             }
@@ -175,5 +182,42 @@ private fun ListeningBars(phase: Float, height: androidx.compose.ui.unit.Dp) {
                 drawRoundRect(c, Offset(x, y), Size(bw, seg), CornerRadius(1.5.dp.toPx()))
             }
         }
+    }
+}
+
+
+/** What the microphone is doing while a song is being recognised: how long it has been on, how long it may stay on, how loud the room is, and whether it has switched off to check. */
+class MicState(val totalS: Int, val heardMs: Int, val level: Float, val checking: Boolean)
+
+/** The seconds left, a live level meter that really follows the microphone, and a plain line saying when the microphone switches itself off. */
+@Composable
+private fun MicPanel(m: MicState, height: androidx.compose.ui.unit.Dp) {
+    val left = if (m.checking) 0 else Math.ceil((m.totalS * 1000 - m.heardMs) / 1000.0).toInt().coerceIn(0, m.totalS)
+    val hist = remember { FloatArray(24) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(m.heardMs, m.checking) { System.arraycopy(hist, 1, hist, 0, hist.size - 1); hist[hist.size - 1] = if (m.checking) 0f else m.level; tick++ }
+    val quiet = !m.checking && m.heardMs > 4000 && hist.takeLast(30.coerceAtMost(hist.size)).max() < 0.12f
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(if (m.checking) "Checking…" else "$left", fontSize = if (m.checking) 30.sp else 44.sp, fontWeight = FontWeight.ExtraBold, color = if (left <= 5 && !m.checking) Color(0xFFFFB020) else Cal.text)
+            if (!m.checking) Text(" s left", fontSize = 18.sp, color = Cal.muted, modifier = Modifier.padding(bottom = 7.dp))
+        }
+        Text(if (m.checking) "The microphone is off now." else "The microphone is on for ${m.totalS} seconds only,\nthen it switches itself off.", fontSize = 14.sp, lineHeight = 19.sp, color = Cal.muted, textAlign = TextAlign.Center)
+        val ignore = tick
+        Canvas(Modifier.fillMaxWidth().height(height)) {
+            val n = hist.size; val gap = 5.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
+            val seg = 5.dp.toPx(); val sgap = 2.5.dp.toPx(); val rows = (size.height / (seg + sgap)).toInt().coerceAtLeast(2)
+            for (i in 0 until n) {
+                val lit = (hist[i] * rows).toInt().coerceIn(if (m.checking) 0 else 1, rows)
+                val x = i * (bw + gap)
+                for (r in 0 until rows) {
+                    val y = size.height - (r + 1) * (seg + sgap) + sgap
+                    val f = r / (rows - 1f)
+                    val c = if (r < lit) (if (f > 0.8f) Color(0xFFFF5A4D) else if (f > 0.55f) Color(0xFFFFB020) else GREEN) else Color(0x1ACBD5E1)
+                    drawRoundRect(c, Offset(x, y), Size(bw, seg), CornerRadius(1.5.dp.toPx()))
+                }
+            }
+        }
+        if (quiet) Text("Very quiet. Hold the phone closer to the speaker, or turn the music up.", fontSize = 14.sp, color = Color(0xFFFFB020), textAlign = TextAlign.Center)
     }
 }

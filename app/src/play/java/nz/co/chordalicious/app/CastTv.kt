@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,8 +87,10 @@ fun CastButton(tv: CastTv?, modifier: Modifier = Modifier) {
         routes.clear(); routes.addAll(router.routes.filter { !it.isDefaultOrBluetooth && it.matchesSelector(tv.selector) })
         onDispose { router.removeCallback(cb) }
     }
-    NavBtn(onClick = { if (tv.connected) tv.stop() else open = true }, modifier = modifier, padH = 12.dp, active = if (tv.connected) androidx.compose.ui.graphics.Color(0xFF38BDF8) else null) { c ->
-        Text(if (tv.connected) "Casting ✕" else "Cast", color = c, fontSize = 12.sp)
+    val tile = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)         // the same rounded tile as Home, playlists, folder and Share; lit blue while casting
+    androidx.compose.foundation.layout.Box(modifier.clip(tile).background(if (tv.connected) androidx.compose.ui.graphics.Color(0xFF38BDF8) else androidx.compose.ui.graphics.Color(0xFF16233A))
+        .border(1.dp, Cal.border, tile).clickable { if (tv.connected) tv.stop() else open = true }, androidx.compose.ui.Alignment.Center) {
+        SvgIcon(ICON_CAST, 24f, 24f, 22.dp, tint = if (tv.connected) androidx.compose.ui.graphics.Color(0xFF0F172A) else androidx.compose.ui.graphics.Color(0xFFF1F5F9))
     }
     if (open) AlertDialog(
         onDismissRequest = { open = false },

@@ -30,6 +30,18 @@ import kotlinx.coroutines.launch
 
 fun normName(x: String) = x.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
 
+/** How close a song is to what was typed when it does not contain every word: 2 for each word (3+ letters) that appears, 1 for a near miss (same first four letters). 0 means unrelated. */
+fun searchSimilarity(q: String, vararg fields: String): Int {
+    val words = normName(q).split(" ").filter { it.length >= 3 }
+    if (words.isEmpty()) return 0
+    val hay = normName(fields.joinToString(" ")); val have = hay.split(" ").filter { it.isNotBlank() }
+    var score = 0
+    for (w in words) {
+        score += if (hay.contains(w)) 2 else if (have.any { h -> h.length >= 4 && (h.startsWith(w.take(4)) || w.startsWith(h.take(4))) }) 1 else 0
+    }
+    return score
+}
+
 /** True when every word typed appears somewhere in the artist, title or category. */
 fun searchHit(q: String, vararg fields: String): Boolean {
     val words = normName(q).split(" ").filter { it.isNotBlank() }
@@ -88,7 +100,7 @@ fun matchFavourite(favs: List<Fav>, title: String, artist: String): Fav? {
     return favs.firstOrNull { f ->
         val nt = normName(f.title); val fa = normName(f.artist)
         nt == nf || (fa.isNotBlank() && (nf == "$fa $nt" || nf == "$nt $fa")) ||
-            (nt.length >= 6 && nf.contains(nt) && (fa.isBlank() || nf.contains(fa) || (na.isNotBlank() && na == fa)))
+                (nt.length >= 6 && fa.isNotBlank() && nf.contains(nt) && (nf.contains(fa) || (na.isNotBlank() && na == fa)))
     }
 }
 
@@ -121,7 +133,11 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
             favs!!.isEmpty() -> Text("Nothing saved yet. Open a song, then Options → Song Info → Save to Favourites.", color = Cal.muted)
             else -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Tap a category to open it. Long-press a song to delete it.", color = Cal.muted, fontSize = 12.sp)
-                val shown = favs!!.filter { searchHit(q, it.title, it.artist, it.category) }
+                var shown = favs!!.filter { searchHit(q, it.title, it.artist, it.category) }
+                if (shown.isEmpty() && q.isNotBlank()) {               // nothing has every word typed: offer the closest names
+                    shown = favs!!.map { it to searchSimilarity(q, it.title, it.artist, it.category) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
+                    if (shown.isNotEmpty()) Text("No song is saved with that exact name. Songs with a similar name:", color = Cal.muted)
+                }
                 if (shown.isEmpty()) Text("No favourites match that search.", color = Cal.muted)
                 shown.groupBy { it.category.ifBlank { "Uncategorised" } }.toSortedMap(compareBy<String> { it.lowercase() }).forEach { (cat, list) ->
                     val open = cat in expanded || q.isNotBlank()

@@ -1,0 +1,298 @@
+package nz.co.chordalicious.app
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.json.JSONObject
+
+private const val BLOCKED_MSG = "The app you have selected does not allow direct audio analysis. Please use an alternative player or upload a digital media file. Try a YouTube link for the same song."
+
+/**
+ * "Analyse from this phone": the sound another app is playing (YouTube, Spotify, the phone's own player...) goes to the same live
+ * analysis the website uses, and the chord grid fills in as the song plays. One track (the APRA AMCOS licence fee) is used per song.
+ */
+@Composable
+fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: String = "", checking: Boolean = false, previous: Song? = null) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var phase by remember { mutableStateOf("idle") }            // idle, live, finishing
+    var title by remember { mutableStateOf("") }; var artist by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf<String?>(null) }
+    var needTracks by remember { mutableStateOf(false) }
+    var balance by remember { mutableIntStateOf(-1) }
+    var heardS by remember { mutableIntStateOf(0) }; var level by remember { mutableFloatStateOf(0f) }
+    var silentS by remember { mutableIntStateOf(0) }; var playerNote by remember { mutableStateOf("") }
+    var chords by remember { mutableStateOf<List<String>>(emptyList()) }
+    var bpm by remember { mutableStateOf(0.0) }; var keyName by remember { mutableStateOf("") }
+    val ws = remember { arrayOfNulls<WebSocket>(1) }
+    val closed = remember { booleanArrayOf(false) }
+    val videoDur = remember { doubleArrayOf(0.0) }
+    val held = remember { ArrayList<ByteArray>() }; val silentRun = remember { intArrayOf(0) }
+    val heardChunks = remember { intArrayOf(0) }; val audible = remember { booleanArrayOf(false) }
+
+    LaunchedEffect(Unit) { if (balance < 0) balance = try { api.me().tracks } catch (_: Exception) { -1 } }
+    LaunchedEffect(video) { if (video.isNotBlank()) api.ytTitle(video)?.let { if (title.isBlank()) title = it.first; if (artist.isBlank()) artist = it.second } }
+    LaunchedEffect(heardS / 3, chords.size, phase) { if (phase == "live" && audible[0]) CaptureService.status(ctx, "Listening ${heardS / 60}:${"%02d".format(heardS % 60)}" + (if (chords.isNotEmpty()) " · " + chords.takeLast(6).joinToString(" ") else "")) }
+
+    fun teardown() {
+        closed[0] = true
+        CaptureService.onChunk = null; CaptureService.onStopped = null
+        CaptureService.stop(ctx)
+        try { ws[0]?.close(1000, null) } catch (_: Exception) {}
+        ws[0] = null
+    }
+    DisposableEffect(Unit) { onDispose { teardown() } }
+
+    fun fail(m: String, tracks: Boolean = false) { err = if (tracks) null else m; needTracks = tracks; teardown(); phase = "idle" }
+
+    val listener = remember {
+        object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val d = try { JSONObject(text) } catch (_: Exception) { return }
+                when (d.optString("type")) {
+                    "balance" -> balance = d.optInt("balance")
+                    "error" -> fail(d.optString("detail", "Live analysis failed."), d.optBoolean("tracks"))
+                    "partial" -> {
+                        val a = d.optJSONArray("measures"); if (a != null) chords = (0 until a.length()).map { a.getJSONObject(it).optString("chord", "?") }
+                        bpm = d.optDouble("bpm", 0.0); keyName = d.optString("key")
+                    }
+                    "final" -> {
+                        teardown()
+                        scope.launch {
+                            try { val sg = api.songFromLive(d, title.ifBlank { "Song from this phone" }, artist, video); CaptureService.done(ctx, sg.title); onSong(sg) }
+                            catch (e: Exception) { err = "Couldn't open the song (" + (e.message ?: "error") + ")."; phase = "idle" }
+                        }
+                    }
+                }
+            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (phase != "idle" && !closed[0]) fail("Lost the connection to the Chord-A-Licious server. Check your internet and try again.")
+            }
+        }
+    }
+
+    val finishRef = remember { arrayOf<() -> Unit>({}) }
+    val finishNow = object { val value: () -> Unit get() = finishRef[0] }
+    fun begin(code: Int, data: Intent) {
+        err = null; needTracks = false; chords = emptyList(); heardS = 0; silentS = 0; level = 0f; bpm = 0.0; keyName = ""; heardChunks[0] = 0; audible[0] = false; closed[0] = false; videoDur[0] = 0.0; held.clear(); silentRun[0] = 0; playerNote = ""
+        val sock = api.liveSocket(listener); ws[0] = sock
+        sock.send(JSONObject().put("type", "start").put("sevenths", true).put("link", true).put("key", if (video.isNotBlank()) "yt:$video" else "phone:" + System.currentTimeMillis()).toString())
+        CaptureService.onStopped = { scope.launch { if (phase == "live") fail("Listening to the phone stopped.") } }
+        CaptureService.onChunk = { bytes, peak ->
+            level = (peak / 12000f).coerceIn(0f, 1f)
+            if (peak > 8) audible[0] = true
+            if (audible[0]) {                                            // nothing is sent (or charged for) until real sound arrives
+                if (peak > 8) {
+                    for (q in held) { ws[0]?.send(q.toByteString(0, q.size)); heardChunks[0]++ }        // a short gap in the song keeps its place
+                    held.clear(); silentRun[0] = 0
+                    ws[0]?.send(bytes.toByteString(0, bytes.size)); heardChunks[0]++
+                } else {
+                    held.add(bytes); silentRun[0]++
+                    if (silentRun[0] == 120) scope.launch { if (phase == "live") { held.clear(); finishNow.value() } }        // 12 s of silence after the music: the song has ended
+                }
+                heardS = heardChunks[0] / 10
+            } else silentS++
+        }
+        CaptureService.start(ctx, code, data)
+        phase = "live"
+    }
+
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        if (r.resultCode == Activity.RESULT_OK && d != null) begin(r.resultCode, d) else err = "Listening to the phone needs your OK on Android's prompt."
+    }
+    fun askConsent() {
+        val mpm = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        // Android 14+: offer only "entire screen" (the sound of every app), so the person never has to choose what to share
+        consent.launch(if (android.os.Build.VERSION.SDK_INT >= 34) mpm.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay()) else mpm.createScreenCaptureIntent())
+    }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) askConsent() else err = "Chord-A-Licious needs the audio permission to listen to this phone." }
+
+    fun stopAndFinish() {
+        if (heardChunks[0] < 30) { fail(if (audible[0]) "Less than 3 seconds of sound was heard." else if (video.isNotBlank()) "The video did not start playing here. Try another version of the song." else BLOCKED_MSG); return }
+        CaptureService.onChunk = null; CaptureService.onStopped = null; CaptureService.stop(ctx)
+        phase = "finishing"
+        val endMsg = JSONObject().put("type", "end")
+        if (video.isNotBlank() && videoDur[0] >= 45) {                   // a whole song heard from its link is kept for the next person
+            endMsg.put("cache_key", "yt:$video").put("expect", videoDur[0]).put("offset", 0)
+                .put("meta", JSONObject().put("title", title.trim()).put("artist", artist.trim()).put("art_url", ""))
+        }
+        ws[0]?.send(endMsg.toString())
+    }
+    finishRef[0] = { if (phase == "live") stopAndFinish() }
+    BackHandler { if (phase == "idle") onBack() else { teardown(); phase = "idle" } }
+
+    @Composable fun AppButtons() {
+        val apps = listOf("YouTube" to "com.google.android.youtube", "YouTube Music" to "com.google.android.apps.youtube.music", "Spotify" to "com.spotify.music")
+                    .filter { ctx.packageManager.getLaunchIntentForPackage(it.second) != null }
+                if (apps.isNotEmpty()) Text("Open:", fontSize = 12.sp, color = Cal.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    apps.forEach { (n, pkg) ->
+                        OutlinedButton(onClick = {
+                            val i = ctx.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+                            if (i != null) try { ctx.startActivity(i) } catch (_: Exception) {}
+                        }) { Text(n, fontSize = 12.sp, maxLines = 1) }
+                    }
+                }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Analyse from this phone", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        if (phase == "idle") {
+            val isVideo = video.isNotBlank()
+            Panel(Modifier.fillMaxWidth()) {
+                if (isVideo) {
+                    Text(if (title.isNotBlank()) "\u201C$title\u201D" + (if (artist.isNotBlank()) "\nby $artist" else "") else "Your song", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (checking) "Checking whether this song has been analysed before\u2026" else if (previous != null) "This song has been analysed before. Open the saved chords for free, or analyse it again to get a fresh set (costs one track)." else "Not analysed yet. It plays through Chord-A-Licious while it listens and builds the chords.", fontSize = 14.sp)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        listOf("Click \u201CStart\u201D below", "Give Chord-A-Licious permission to use the entire screen", "Switch to the music app that will play the song you want to analyse",
+                            "Press \u201CPlay\u201D in that app \u2013 the song starts playing", "Switch back to Chord-A-Licious, your chords will appear on the screen",
+                            "When the song is complete, tap \u201CFinish\u201D for the full set of chords").forEachIndexed { n, t ->
+                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("${n + 1}.", fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), modifier = Modifier.width(24.dp))
+                                Text(t, fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    var named by remember { mutableStateOf(false) }
+                    if (!named) TextButton(onClick = { named = true }, contentPadding = PaddingValues(0.dp)) { Text("Add the song's name (optional)", fontSize = 13.sp) }
+                    else {
+                        OutlinedTextField(title, { title = it }, label = { Text("Song title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(artist, { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                Text("No microphone is used.", fontSize = 13.sp, color = Cal.muted)
+                if (isVideo) Text("Please stay in Chord-A-Licious while the song plays: leaving the app is likely to stop playback.", fontSize = 13.sp, color = Color(0xFFFFB020))
+                Text("1 track (18c APRA AMCOS licence fee)" + (if (balance >= 0) " \u00B7 you have $balance" else ""), fontSize = 13.sp, color = Cal.muted)
+            }
+            err?.let { Text(it, color = Cal.bad) }
+            if (needTracks) Panel(Modifier.fillMaxWidth()) {
+                Text("You have no tracks left", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Cal.bad)
+                Text("Track packs will be sold inside the app in a coming update. For now, buy them on the website and they show up here.", fontSize = 13.sp, color = Cal.muted)
+                OutlinedButton(onClick = { try { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://chordalicious.co.nz/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }, modifier = Modifier.fillMaxWidth()) { Text("Open chordalicious.co.nz") }
+            }
+            if (previous != null && isVideo) Button(onClick = { onSong(previous) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Open the saved chords", fontSize = 18.sp) }
+            Button(onClick = {
+                if (!CaptureService.supported()) err = "Listening to this phone needs Android 10 or newer."
+                else scope.launch {
+                    err = null; needTracks = false
+                    val left = try { api.me().tracks } catch (_: Exception) { -1 }       // no tracks: say so now, before any permission prompts
+                    if (left == 0) needTracks = true
+                    else if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) askConsent() else askMic.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }, enabled = !checking, modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = if (previous != null && isVideo) androidx.compose.material3.ButtonDefaults.outlinedButtonColors() else androidx.compose.material3.ButtonDefaults.buttonColors(),
+                border = if (previous != null && isVideo) androidx.compose.foundation.BorderStroke(1.5.dp, Cal.steel) else null) { Text(if (isVideo && previous != null) "Analyse again (1 track)" else if (isVideo) "Play and analyse" else "Start", fontSize = 18.sp) }
+            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+        } else {
+            if (video.isNotBlank() && phase == "live") YtPlayer(video, { finishNow.value() }, { fail(if (it == 101 || it == 150) "This video can't be played inside Chord-A-Licious (its owner has turned embedding off). Try another version of the song, or upload an audio file." else "YouTube could not play this video here (code $it). Try another version of the song, or upload an audio file.") }, { playerNote = it }, { if (it > videoDur[0]) videoDur[0] = it }, Modifier.fillMaxWidth().height(2.dp))
+            if (video.isNotBlank() && phase == "live") Panel(Modifier.fillMaxWidth()) {
+                Text(if (title.isNotBlank()) "\u266B  \u201C$title\u201D" + (if (artist.isNotBlank()) " by $artist" else "") else "\u266B  Now playing", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Playing through Chord-A-Licious while the chords build.", fontSize = 13.sp, color = Cal.muted)
+            }
+            if (BuildConfig.DEBUG && video.isNotBlank() && phase == "live" && playerNote.isNotBlank()) Text(playerNote, fontSize = 11.sp, color = Cal.muted)
+            Panel(Modifier.fillMaxWidth()) {
+                if (phase == "finishing") Text("Working out the final chords…", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                else {
+                    Text(if (audible[0]) "Monitoring link audio - No Microphone Involved  ${heardS / 60}:${"%02d".format(heardS % 60)}" else (if (video.isNotBlank()) "Starting the song…" else "Waiting for sound… press play in the other app."), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth().height(10.dp), color = Color(0xFF19FF5C), trackColor = Color(0xFF1E293B))
+                    if (video.isBlank()) AppButtons()
+                    if (!audible[0] && silentS > 80) Text(if (video.isNotBlank()) "The song did not start playing here. Try Back and another version of the song." else BLOCKED_MSG, color = Color(0xFFFFB020), fontSize = 14.sp)
+                    Text("This does not use the microphone. It listens to the audio the phone is playing.", fontSize = 12.sp, color = Cal.muted)
+                    if (video.isNotBlank()) Text("Stay in Chord-A-Licious while the song plays: if you switch to another app, playback is likely to stop and the analysis will stop with it.", fontSize = 12.sp, color = Color(0xFFFFB020))
+                }
+                if (bpm > 0) Text("$keyName · ${bpm.toInt()} bpm", fontSize = 13.sp, color = Cal.muted)
+            }
+            val gridScroll = androidx.compose.foundation.rememberScrollState()
+            LaunchedEffect(chords.size) { if (gridScroll.maxValue - gridScroll.value < 300) gridScroll.animateScrollTo(gridScroll.maxValue) }   // follow the newest chords unless the person has scrolled up
+            Panel(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(gridScroll)) {
+                chords.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { c -> Text(c, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                if (chords.isEmpty()) Text("The chord grid fills in here as the song plays.", color = Cal.muted, fontSize = 14.sp)
+            }
+            if (phase == "live") Button(onClick = { stopAndFinish() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Finish", fontSize = 17.sp) }
+            OutlinedButton(onClick = { teardown(); phase = "idle" }, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+        }
+    }
+}
+
+/** YouTube's own embedded player, started as soon as it loads. Reports when the video ends, or when YouTube refuses to play it here, and says what it is doing in [note]. */
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun YtPlayer(id: String, onEnded: () -> Unit, onError: (Int) -> Unit, note: (String) -> Unit, onDuration: (Double) -> Unit, modifier: Modifier) {
+    val dur = rememberUpdatedState(onDuration); val ended = rememberUpdatedState(onEnded); val failed = rememberUpdatedState(onError); val say = rememberUpdatedState(note)
+    androidx.compose.ui.viewinterop.AndroidView(modifier = modifier, factory = { c ->
+        android.webkit.WebView(c).apply {
+            settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.mediaPlaybackRequiresUserGesture = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            try { android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true) } catch (_: Exception) {}
+            setBackgroundColor(android.graphics.Color.BLACK)
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean { if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) post { say.value("Player: " + m.message().take(90)) }; return true }
+            }
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun onReceivedError(v: android.webkit.WebView, r: android.webkit.WebResourceRequest, e: android.webkit.WebResourceError) { if (r.isForMainFrame || r.url.host?.contains("youtube") == true) post { say.value("Player: network error " + e.errorCode + " (" + e.description + ")") } }
+                override fun onPageFinished(v: android.webkit.WebView, u: String?) { post { say.value("Player: page loaded") } }
+            }
+            addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface fun ended() { post { ended.value() } }
+                @android.webkit.JavascriptInterface fun error(code: Int) { post { failed.value(code) } }
+                @android.webkit.JavascriptInterface fun log(m: String) { post { say.value("Player: $m") } }
+            }, "Cal")
+            // Load YouTube's own embed page directly with a Referer: YouTube refuses embeds that do not identify the embedding site
+            val probe = object : Runnable { var n = 0; var gone = false
+                override fun run() {
+                    if (gone || !isAttachedToWindow) return
+                    n++
+                    evaluateJavascript("(function(){var v=document.querySelector('video');if(!v)return 'none';return [v.paused,v.ended,v.readyState,v.videoWidth+'x'+v.videoHeight,v.currentTime,v.duration].join('|')})()") { r ->
+                        val q = r.trim('"'); val f = q.split('|')
+                        if (f.size >= 6) {
+                            val d = f[5].toDoubleOrNull() ?: 0.0; val cur = f[4].toDoubleOrNull() ?: 0.0
+                            if (d > 0 && !d.isInfinite()) dur.value(d)
+                            if (n <= 8) say.value("Player: " + q)
+                            if (f[1] == "true" || (d > 20 && cur >= d - 0.5)) { gone = true; ended.value() }        // the song has finished
+                        } else if (n <= 8) say.value("Player: $q")
+                    }
+                    postDelayed(this, 2000)
+                }
+            }
+            postDelayed(probe, 3000)
+            loadUrl("https://www.youtube.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&origin=https%3A%2F%2Fchordalicious.co.nz",
+                mapOf("Referer" to "https://chordalicious.co.nz/"))
+        }
+    }, onRelease = { try { it.stopLoading(); it.destroy() } catch (_: Exception) {} })
+}
