@@ -136,7 +136,13 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
         // Android 14+: offer only "entire screen" (the sound of every app), so the person never has to choose what to share
         consent.launch(if (android.os.Build.VERSION.SDK_INT >= 34) mpm.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay()) else mpm.createScreenCaptureIntent())
     }
-    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) askConsent() else err = "Chord-A-Licious needs the audio permission to listen to this phone." }
+    // Android 13+: the "listening" notification only shows if the person allows notifications; ask once, then carry on either way
+    val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> askConsent() }
+    fun afterMic() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else askConsent()
+    }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) afterMic() else err = "Chord-A-Licious needs the audio permission to listen to this phone." }
 
     fun stopAndFinish() {
         if (heardChunks[0] < 30) { fail(if (audible[0]) "Less than 3 seconds of sound was heard." else if (video.isNotBlank()) "The video did not start playing here. Try another version of the song." else BLOCKED_MSG); return }
@@ -209,7 +215,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                     err = null; needTracks = false
                     val left = try { api.me().tracks } catch (_: Exception) { -1 }       // no tracks: say so now, before any permission prompts
                     if (left == 0) needTracks = true
-                    else if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) askConsent() else askMic.launch(Manifest.permission.RECORD_AUDIO)
+                    else if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) afterMic() else askMic.launch(Manifest.permission.RECORD_AUDIO)
                 }
             }, enabled = !checking, modifier = Modifier.fillMaxWidth().height(56.dp),
                 colors = if (previous != null && isVideo) androidx.compose.material3.ButtonDefaults.outlinedButtonColors() else androidx.compose.material3.ButtonDefaults.buttonColors(),
