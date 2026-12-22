@@ -123,7 +123,9 @@ fun App(api: Api, refreshTick: Int, linkCode: String = "", onLinkDone: () -> Uni
             if (link == null) shareNote = "Share a YouTube or Spotify song link to open it here."
             else try {
                 val s = api.liveCache(link)
-                if (s != null) { queue = emptyList(); gen++; overlay = ""; openSong(s) } else shareAsk = link
+                if (s != null) { queue = emptyList(); gen++; overlay = ""; openSong(s) }
+                else if (android.os.Build.VERSION.SDK_INT >= 29 && link.contains("youtu")) { queue = emptyList(); overlay = ""; song = null; homeAction = "yt:$link" }
+                else shareAsk = link
             } catch (e: Exception) { shareNote = (e as? ApiError)?.msg ?: "Couldn't look that song up. Check your connection and try again." }
             onSharedDone()
         }
@@ -361,6 +363,17 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     }
     // arriving from a song screen's Favourites or Open File button
     LaunchedEffect(startAction) {
+        if (startAction.startsWith("yt:")) {                                   // a link shared from the YouTube app: same as pasting it
+            val text = startAction.removePrefix("yt:")
+            val vid = Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})").find(text)?.groupValues?.get(1)
+            if (vid != null && android.os.Build.VERSION.SDK_INT >= 29) {
+                captureVideo = vid; capturePrev = null; captureChecking = true; showCapture = true
+                scope.launch {
+                    try { val s = api.liveCache(text); if (s != null && showCapture) capturePrev = s } catch (_: Exception) { }
+                    captureChecking = false
+                }
+            } else queueLinkAsk = text
+        }
         when (startAction) { "favs" -> showFavs = true; "playlists" -> showPlaylists = true; "file" -> if (!busy) pick.launch(arrayOf("audio/*", "video/*", "application/x-ms-wmv", "application/vnd.ms-asf")) }
         if (startAction.isNotEmpty()) onStarted()
     }

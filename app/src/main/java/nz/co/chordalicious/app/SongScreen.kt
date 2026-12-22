@@ -48,6 +48,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -118,6 +121,8 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     // Songs whose audio isn't kept (analysed from a YouTube link) can follow the song's own YouTube video: the chords run on the video's clock
     val ytId = remember(song.linkUrl) { Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})").find(song.linkUrl)?.groupValues?.get(1) }
     val ytMode = ytId != null && song.audioUrl.isBlank() && song.localAudio.isBlank()
+    var ytWas by remember { mutableStateOf(false) }               // was the video playing when Hide / Show was pressed
+    var ytKick by remember { mutableIntStateOf(0) }
     var viaVideo by remember { mutableStateOf(ytMode) }            // a song from a YouTube link opens its video by itself
     var ytHidden by remember { mutableStateOf(false) }             // "Hide": the video window shrinks to a strip, the sound carries on
     var ytWeb by remember { mutableStateOf<android.webkit.WebView?>(null) }
@@ -1013,6 +1018,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
             Column(Modifier.weight(1.15f).fillMaxHeight()) { chordsBlock(true); Spacer(Modifier.height(6.dp)); headerBlock(true); Spacer(Modifier.height(4.dp)); Box(Modifier.weight(1f).fillMaxWidth()) { lyricsBlock(true, true) } }
             Column(Modifier.weight(1f)) { gridBlock(Modifier.weight(1f)); Spacer(Modifier.height(4.dp)); controlsBlock() }
         }
+        LaunchedEffect(ytKick) { if (ytKick > 0 && ytWas) { for (d in longArrayOf(300, 900)) { kotlinx.coroutines.delay(d); yt("calPlayer.playVideo()") } } }   // keep playing through Hide / Show
         if (ytMode && viaVideo) {
             YtFloatingFrame(Modifier.align(Alignment.BottomEnd)) {
                 YtEmbed(ytId!!, { ytWeb = it }, { ytReady = true; ytErr = null },
@@ -1023,14 +1029,14 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         if (st == 1 && loopOn && loopEnd > loopStart && pos >= loopEnd) seek(loopStart)
                     },
                     { c -> ytErr = "YouTube wouldn't play this video here (its owner may have turned off playing it outside YouTube)."; viaVideo = false },
-                    if (ytHidden) Modifier.fillMaxWidth().height(2.dp) else Modifier.fillMaxWidth().aspectRatio(16f / 9f), 0)
+                    Modifier.fillMaxWidth().then(if (ytHidden) Modifier.layout { m, c -> val pl = m.measure(c); layout(pl.width, 2.dp.roundToPx()) { pl.place(0, 0) } }.clipToBounds() else Modifier).aspectRatio(16f / 9f), 0)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (!ytReady) "Loading…" else if (ytHidden) "Video hidden" else "Nudge chords ${if (ytOffset >= 0) "+" else ""}${"%.1f".format(ytOffset)}s", color = Cal.muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
                     if (!ytHidden) {
                         NavBtn(onClick = { ytOffset = Math.round((ytOffset - 0.1) * 10) / 10.0 }, modifier = Modifier.height(26.dp).width(34.dp), padH = 0.dp) { c -> Text("◀", color = c, fontSize = 11.sp) }
                         NavBtn(onClick = { ytOffset = Math.round((ytOffset + 0.1) * 10) / 10.0 }, modifier = Modifier.height(26.dp).width(34.dp), padH = 0.dp) { c -> Text("▶", color = c, fontSize = 11.sp) }
                     }
-                    NavBtn(onClick = { ytHidden = !ytHidden }, modifier = Modifier.height(26.dp).width(if (ytHidden) 52.dp else 44.dp), padH = 0.dp) { c -> Text(if (ytHidden) "Show" else "Hide", color = c, fontSize = 11.sp) }
+                    NavBtn(onClick = { ytWas = playing; ytHidden = !ytHidden; ytKick++ }, modifier = Modifier.height(26.dp).width(if (ytHidden) 52.dp else 44.dp), padH = 0.dp) { c -> Text(if (ytHidden) "Show" else "Hide", color = c, fontSize = 11.sp) }
                     NavBtn(onClick = { yt("calPlayer.pauseVideo()"); playing = false; viaVideo = false; ytReady = false; ytHidden = false }, modifier = Modifier.height(26.dp).width(34.dp), padH = 0.dp) { c -> Text("✕", color = c, fontSize = 11.sp) }
                 }
             }
