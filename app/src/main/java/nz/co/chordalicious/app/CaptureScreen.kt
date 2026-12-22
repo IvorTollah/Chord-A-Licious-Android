@@ -60,7 +60,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
     val held = remember { ArrayList<ByteArray>() }; val silentRun = remember { intArrayOf(0) }
     val heardChunks = remember { intArrayOf(0) }; val audible = remember { booleanArrayOf(false) }
 
-    LaunchedEffect(Unit) { if (balance < 0) balance = try { api.me().tracks } catch (_: Exception) { -1 } }
+    LaunchedEffect(AppEvents.resume.intValue) { val b = try { api.me().tracks } catch (_: Exception) { -1 }; if (b >= 0) { balance = b; if (b > 0) needTracks = false } else if (balance < 0) balance = b }
     LaunchedEffect(video) { if (video.isNotBlank()) api.ytTitle(video)?.let { if (title.isBlank()) title = it.first; if (artist.isBlank()) artist = it.second } }
     LaunchedEffect(heardS / 3, chords.size, phase) { if (phase == "live" && audible[0]) CaptureService.status(ctx, "Listening ${heardS / 60}:${"%02d".format(heardS % 60)}" + (if (chords.isNotEmpty()) " · " + chords.takeLast(6).joinToString(" ") else "")) }
 
@@ -194,12 +194,13 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 Text("No microphone is used.", fontSize = 13.sp, color = Cal.muted)
                 if (isVideo) Text("Please stay in Chord-A-Licious while the song plays: leaving the app is likely to stop playback.", fontSize = 13.sp, color = Color(0xFFFFB020))
                 Text("1 track (18c APRA AMCOS licence fee)" + (if (balance >= 0) " \u00B7 you have $balance" else ""), fontSize = 13.sp, color = Cal.muted)
+                if (balance in 0..9) BuyTracksButton(api, Modifier.fillMaxWidth(), "Running low? Buy more tracks")
             }
             err?.let { Text(it, color = Cal.bad) }
             if (needTracks) Panel(Modifier.fillMaxWidth()) {
                 Text("You have no tracks left", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Cal.bad)
-                Text("Track packs will be sold inside the app in a coming update. For now, buy them on the website and they show up here.", fontSize = 13.sp, color = Cal.muted)
-                OutlinedButton(onClick = { try { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://chordalicious.co.nz/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }, modifier = Modifier.fillMaxWidth()) { Text("Open chordalicious.co.nz") }
+                Text(Store.TRACK_NOTE, fontSize = 13.sp, color = Cal.muted)
+                BuyTracksButton(api, Modifier.fillMaxWidth(), "Buy track packs")
             }
             if (previous != null && isVideo) Button(onClick = { onSong(previous) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Open the saved chords", fontSize = 18.sp) }
             Button(onClick = {

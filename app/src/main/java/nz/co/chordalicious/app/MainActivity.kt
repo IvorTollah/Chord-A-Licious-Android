@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { crashFile.delete(); crashText.value = "" }) { Text("Close") } })
         }; Surface(Modifier.fillMaxSize(), color = Cal.bg) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { App(api, refresh.intValue, linkCode.value, { linkCode.value = "" }, sharedLink.value) { sharedLink.value = "" } } } } }
     }
+    override fun onResume() { super.onResume(); AppEvents.resume.intValue++ }
     // Stripe -> browser -> chordalicious://billing-done lands here: re-check the account.
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); val c = codeOf(intent); val sh = sharedOf(intent); if (c.isNotEmpty()) linkCode.value = c else if (sh.isNotEmpty()) sharedLink.value = sh else refresh.intValue++ }
 }
@@ -397,7 +398,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         if (showLink) AlertDialog(onDismissRequest = { showLink = false }, containerColor = Cal.panel,
             title = { Text("Open a song from a link") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Paste your link here, previously analysed song chords will appear automatically.\n\nIf not then this app will play the song and analyse the audio feed directly, no microphone involved.\n\nEach pasted link will cost you one APRA AMCOS license fee (~18c NZ), you can buy a license track pack from our website www.chordalicious.co.nz.\n\nSpotify does not allow direct audio monitoring, try a YouTube link instead or upload the file directly from your own library for free", fontSize = 13.sp, color = Cal.muted)
+                Text("Paste your link here, previously analysed song chords will appear automatically.\n\nIf not then this app will play the song and analyse the audio feed directly, no microphone involved.\n\nEach pasted link will cost you one APRA AMCOS license fee (~18c NZ), you can buy a license track pack in this app.\n\nSpotify does not allow direct audio monitoring, try a YouTube link instead or upload the file directly from your own library for free", fontSize = 13.sp, color = Cal.muted)
                 OutlinedTextField(value = linkText, onValueChange = { linkText = it }, singleLine = true, placeholder = { Text("https://youtu.be/… or open.spotify.com/…") }, modifier = Modifier.fillMaxWidth()) } },
             confirmButton = { TextButton(enabled = linkText.isNotBlank(), onClick = {
                 showLink = false; msg = null
@@ -543,11 +544,12 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     }
 }
 
-/** Plan, when it ends, and the APRA AMCOS tracks left (the website is where links are used and tracks bought). */
+/** Plan, when it ends, and the APRA AMCOS tracks left, with a way to buy more. */
 @Composable
 fun AccountDialog(api: Api, shown: Me, onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var me by remember { mutableStateOf(shown) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(Unit) { try { me = api.me() } catch (_: Exception) {} }
     val date = if (me.ends > 0) java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(java.util.Date(me.ends * 1000)) else ""
     AlertDialog(onDismissRequest = onClose, containerColor = Cal.panel, title = { Text("Your account") },
@@ -559,7 +561,7 @@ fun AccountDialog(api: Api, shown: Me, onClose: () -> Unit) {
                 else -> { Text("Plan: Free", fontWeight = FontWeight.SemiBold); Text("Go Pro for every feature and unlimited songs.", color = Cal.muted) }
             }
             Text("APRA AMCOS tracks left: ${me.tracks}", fontWeight = FontWeight.SemiBold)
-            Text("Streaming links are used on the website; tracks are bought there too.", color = Cal.muted, fontSize = 12.sp)
+            BuyTracksButton(api, Modifier.fillMaxWidth(), "Buy track packs", onChanged = { scope.launch { try { me = api.me() } catch (_: Exception) {} } })
         } },
         confirmButton = { TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/account"))) }) { Text("Manage on the website") } },
         dismissButton = { TextButton(onClick = onClose) { Text("Close") } })

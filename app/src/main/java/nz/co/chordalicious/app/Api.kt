@@ -538,11 +538,40 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         }
     }
 
+    /** What n licence tracks cost (cents, NZD): the licence part, the payment-processing part and the total, plus the tracks already owned. */
+    class TrackQuote(val tracks: Int, val licence: Int, val fee: Int, val total: Int, val balance: Int)
+    suspend fun trackQuote(n: Int): TrackQuote = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("tracks", n).put("quote", true).toString().toRequestBody("application/json".toMediaType())
+        http.newCall(Request.Builder().url("$base/billing/tracks").post(body).build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r)
+            val j = JSONObject(r.body!!.string())
+            TrackQuote(j.optInt("tracks", n), j.optInt("licence"), j.optInt("fee"), j.optInt("total"), j.optInt("balance"))
+        }
+    }
+
+    /** A one-time link that opens the Stripe payment page for n tracks in the phone's browser (F-Droid / GitHub build). */
+    suspend fun tracksCheckoutUrl(n: Int): String = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("plan", "tracks").put("tracks", n).toString().toRequestBody("application/json".toMediaType())
+        http.newCall(Request.Builder().url("$base/mobile/handoff").post(body).build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r)
+            JSONObject(r.body!!.string()).getString("url")
+        }
+    }
+
     /** Google Play build: hands a Play purchase token to the server, which checks it with Google and switches Pro on. */
     suspend fun playVerify(product: String, token: String) = withContext(Dispatchers.IO) {
         val body = JSONObject().put("product", product).put("token", token).toString().toRequestBody("application/json".toMediaType())
         http.newCall(Request.Builder().url("$base/mobile/play/verify").post(body).build()).execute().use { r ->
             if (!r.isSuccessful) throw detail(r)
+        }
+    }
+
+    /** Google Play build: hands a track-pack purchase token to the server, which checks it with Google and credits the tracks (once). Returns the new balance. */
+    suspend fun playTracks(product: String, token: String): Int = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("product", product).put("token", token).toString().toRequestBody("application/json".toMediaType())
+        http.newCall(Request.Builder().url("$base/mobile/play/tracks").post(body).build()).execute().use { r ->
+            if (!r.isSuccessful) throw detail(r)
+            JSONObject(r.body!!.string()).optInt("tracks", -1)
         }
     }
 
@@ -629,3 +658,7 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         } catch (e: Exception) { null }
     }
 }
+
+
+/** Things the activity tells the screens: the app came back to the front (for example after paying in the browser). */
+object AppEvents { val resume = androidx.compose.runtime.mutableIntStateOf(0) }
