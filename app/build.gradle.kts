@@ -28,7 +28,7 @@ android {
         debug {
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
-            buildConfigField("String", "VERSION_LABEL", "\"0.9.28-test${project.findProperty("testNum") ?: ""}\"")
+            buildConfigField("String", "VERSION_LABEL", "\"${defaultConfig.versionName}-test${project.findProperty("testNum") ?: ""}\"")
             (project.findProperty("testServer") as String?)?.let { buildConfigField("String", "SERVER", "\"$it\"") }
         }
         release { isMinifyEnabled = gradle.startParameter.taskNames.any { it.contains("Play", ignoreCase = true) }; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }   // R8 is switched on for the Play flavour only (below); the F-Droid build stays plain and reproducible
