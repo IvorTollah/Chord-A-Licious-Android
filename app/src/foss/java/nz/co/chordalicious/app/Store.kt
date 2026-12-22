@@ -63,8 +63,8 @@ fun BuyTracksButton(api: Api, modifier: androidx.compose.ui.Modifier = androidx.
         title = { Text("Buy tracks") },
         text = { androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.Dp(10f))) {
             Text("Each track you analyse from a link or from this phone carries an APRA AMCOS music licence fee (18c). Tracks don't expire.", fontSize = 13.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.Dp(6f))) {
-                for (k in listOf(5, 10, 20, 50, 100)) androidx.compose.material3.FilterChip(selected = n == k, onClick = { count = k.toString() }, label = { Text("$k") })
+            Row(horizontalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.Dp(4f))) {
+                for (k in listOf(5, 10, 20, 50, 100)) androidx.compose.material3.FilterChip(selected = n == k, onClick = { count = k.toString() }, modifier = androidx.compose.ui.Modifier.weight(1f), label = { Text("$k", maxLines = 1, softWrap = false, fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp)) })
             }
             androidx.compose.material3.OutlinedTextField(value = count, onValueChange = { v -> count = v.filter { it.isDigit() }.take(4) }, singleLine = true, label = { Text("Number of tracks (5 or more)") },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number), modifier = androidx.compose.ui.Modifier.fillMaxWidth())

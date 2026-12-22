@@ -10,8 +10,8 @@ android {
         applicationId = "nz.co.chordalicious.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 57
-        versionName = "0.9.29"
+        versionCode = 58
+        versionName = "0.9.30"
         buildConfigField("String", "SERVER", "\"https://chordalicious.co.nz\"")
         buildConfigField("String", "VERSION_LABEL", "\"$versionName\"")        // what the app shows when the logo is tapped
     }

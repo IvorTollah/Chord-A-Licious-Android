@@ -37,7 +37,8 @@ fun YtEmbed(id: String, onWeb: (android.webkit.WebView?) -> Unit, onReady: () ->
             val helper = "if(!window.calPlayer){window.calPlayer={v:function(){return document.querySelector('video')}," +
                 "playVideo:function(){var v=this.v();if(v)v.play();},pauseVideo:function(){var v=this.v();if(v)v.pause();}," +
                 "seekTo:function(t){var v=this.v();if(v)v.currentTime=t;},setPlaybackRate:function(r){var v=this.v();if(v)v.playbackRate=r;}," +
-                "setVolume:function(p){var v=this.v();if(v&&Math.abs(v.volume-p/100)>0.01)v.volume=p/100;}}}"
+                "setVolume:function(p){var v=this.v();if(v&&Math.abs(v.volume-p/100)>0.01)v.volume=p/100;}," +
+                "unmute:function(){var v=this.v();if(v&&v.muted)v.muted=false;var b=document.querySelector('.ytp-unmute,.unmute-button,[class*=unmute],button[aria-label*=nmute]');if(b&&b.offsetParent!==null){try{b.click()}catch(e){}}}}}"
             val probe = object : Runnable {
                 var n = 0; var found = false; var gone = false
                 override fun run() {
@@ -50,7 +51,7 @@ fun YtEmbed(id: String, onWeb: (android.webkit.WebView?) -> Unit, onReady: () ->
                             if (f.size >= 6 && n % 7 == 0) ytDiag = "video " + f[4] + " frames " + f[5]
                             val t = f[0].toDoubleOrNull() ?: 0.0; val paused = f[1] == "1"; val ended = f[2] == "1"; val rs = f[3].toIntOrNull() ?: 0
                             if (!found && rs >= 1) { found = true; evaluateJavascript("calPlayer.pauseVideo();", null); ready.value() }
-                            else if (found) tick.value(t, if (ended) 0 else if (paused) 2 else if (rs < 3) 3 else 1)
+                            else if (found) { tick.value(t, if (ended) 0 else if (paused) 2 else if (rs < 3) 3 else 1); if (!paused && n % 4 == 0) evaluateJavascript("calPlayer.unmute()", null) }     // YouTube starts muted: undo that as soon as it plays
                         } else if (!found && n == 70) { gone = true; failed.value(-1) }           // about ten seconds and still no video
                     }
                     postDelayed(this, 150)
