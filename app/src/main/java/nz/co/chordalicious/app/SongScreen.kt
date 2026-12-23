@@ -48,6 +48,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.mutableIntStateOf
@@ -1020,7 +1021,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
         }
         LaunchedEffect(ytKick) { if (ytKick > 0 && ytWas) { for (d in longArrayOf(300, 900)) { kotlinx.coroutines.delay(d); yt("calPlayer.playVideo()") } } }   // keep playing through Hide / Show
         if (ytMode && viaVideo) {
-            YtFloatingFrame(Modifier.align(Alignment.BottomEnd)) {
+            YtFloatingFrame(Modifier.align(Alignment.BottomEnd), ytHidden) {
                 YtEmbed(ytId!!, { ytWeb = it }, { ytReady = true; ytErr = null },
                     { t, st ->
                         if (!dragging) pos = (t + ytOffset).coerceIn(0.0, if (dur > 0) dur else Double.MAX_VALUE)
@@ -1031,7 +1032,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                     { c -> ytErr = "YouTube wouldn't play this video here (its owner may have turned off playing it outside YouTube)."; viaVideo = false },
                     Modifier.fillMaxWidth().then(if (ytHidden) Modifier.layout { m, c -> val pl = m.measure(c); layout(pl.width, 2.dp.roundToPx()) { pl.place(0, 0) } }.alpha(0f) else Modifier).aspectRatio(16f / 9f), 0)   // same size when hidden: resizing the page makes YouTube pause
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (!ytReady) "Loading…" else if (ytHidden) "Video hidden" else "Nudge chords ${if (ytOffset >= 0) "+" else ""}${"%.1f".format(ytOffset)}s", color = Cal.muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    Text(if (!ytReady) "Loading…" else if (ytHidden) "Hidden · drag me" else "Nudge chords ${if (ytOffset >= 0) "+" else ""}${"%.1f".format(ytOffset)}s", color = Cal.muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
                     if (!ytHidden) {
                         NavBtn(onClick = { ytOffset = Math.round((ytOffset - 0.1) * 10) / 10.0 }, modifier = Modifier.height(26.dp).width(34.dp), padH = 0.dp) { c -> Text("◀", color = c, fontSize = 11.sp) }
                         NavBtn(onClick = { ytOffset = Math.round((ytOffset + 0.1) * 10) / 10.0 }, modifier = Modifier.height(26.dp).width(34.dp), padH = 0.dp) { c -> Text("▶", color = c, fontSize = 11.sp) }
@@ -1481,11 +1482,11 @@ private fun Stepper(title: String, value: String, locked: Boolean, onMinus: () -
 
 /** The small movable window the YouTube video sits in: press, hold and drag its border (or the strip under the video) to put it anywhere. */
 @Composable
-private fun YtFloatingFrame(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun YtFloatingFrame(modifier: Modifier, hidden: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     var fx by remember { mutableStateOf(0f) }; var fy by remember { mutableStateOf(0f) }
     Column(modifier.offset { androidx.compose.ui.unit.IntOffset(fx.toInt(), fy.toInt()) }
         .padding(8.dp).width(250.dp).background(Cal.panel).border(1.dp, Cal.muted.copy(alpha = 0.5f))
-        .pointerInput(Unit) { detectDragGesturesAfterLongPress { ch, d -> ch.consume(); fx += d.x; fy += d.y } }.padding(5.dp),
+        .pointerInput(hidden) { if (hidden) detectDragGestures { ch, d -> ch.consume(); fx += d.x; fy += d.y } else detectDragGesturesAfterLongPress { ch, d -> ch.consume(); fx += d.x; fy += d.y } }.padding(5.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         content()
     }
