@@ -48,7 +48,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.geometry.CornerRadius
@@ -1029,7 +1029,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         if (st == 1 && loopOn && loopEnd > loopStart && pos >= loopEnd) seek(loopStart)
                     },
                     { c -> ytErr = "YouTube wouldn't play this video here (its owner may have turned off playing it outside YouTube)."; viaVideo = false },
-                    Modifier.fillMaxWidth().then(if (ytHidden) Modifier.layout { m, c -> val pl = m.measure(c); layout(pl.width, 2.dp.roundToPx()) { pl.place(0, 0) } }.clipToBounds() else Modifier).aspectRatio(16f / 9f), 0)
+                    (if (ytHidden) Modifier.width(160.dp).layout { m, c -> val pl = m.measure(c); layout(pl.width, 2.dp.roundToPx()) { pl.place(0, 0) } }.alpha(0f) else Modifier.fillMaxWidth()).aspectRatio(16f / 9f), 0)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (!ytReady) "Loading…" else if (ytHidden) "Video hidden" else "Nudge chords ${if (ytOffset >= 0) "+" else ""}${"%.1f".format(ytOffset)}s", color = Cal.muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
                     if (!ytHidden) {
