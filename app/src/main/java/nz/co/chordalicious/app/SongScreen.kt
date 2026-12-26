@@ -122,6 +122,8 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     // Songs whose audio isn't kept (analysed from a YouTube link) can follow the song's own YouTube video: the chords run on the video's clock
     val ytId = remember(song.linkUrl) { Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})").find(song.linkUrl)?.groupValues?.get(1) }
     val ytMode = ytId != null && song.audioUrl.isBlank() && song.localAudio.isBlank()
+    var favMenu by remember { mutableStateOf(false) }               // the star on a saved song: edit it or open another
+    var favEdit by remember { mutableStateOf<Fav?>(null) }
     var ytWas by remember { mutableStateOf(false) }               // was the video playing when Hide / Show was pressed
     var ytKick by remember { mutableIntStateOf(0) }
     var viaVideo by remember { mutableStateOf(ytMode) }            // a song from a YouTube link opens its video by itself
@@ -584,7 +586,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
             }
             }
             Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF16233A)).border(1.dp, Cal.border, RoundedCornerShape(10.dp))
-                .clickable { if (favId.isEmpty()) saveDlg = true else onHome("favs") }, Alignment.Center) { SvgIcon(if (favId.isNotEmpty()) ICON_STAR_FILLED else ICON_STAR, 24f, 24f, 22.dp) }   // not saved yet: the star opens the save box; saved: it opens your Favourites
+                .clickable { if (favId.isEmpty()) saveDlg = true else favMenu = true }, Alignment.Center) { SvgIcon(if (favId.isNotEmpty()) ICON_STAR_FILLED else ICON_STAR, 24f, 24f, 22.dp) }   // not saved yet: the star opens the save box; saved: it opens your Favourites
         }
     }
     val chordsBlock: @Composable (Boolean) -> Unit = { compact ->
@@ -863,6 +865,15 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     }
     if (levelCard == "vol") LevelCard("Volume", volume, 0f, 1f, 0.01f, listOf(0f, 0.25f, 0.5f, 0.75f, 1f), { volume = it; player?.setVolume(it, it) }, { levelCard = "" })
     if (levelCard == "tempo") LevelCard("Tempo", speed, 0.5f, 3f, 0.01f, listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f), { speed = it; if (playing) applySpeed() }, { levelCard = "" })
+    if (favMenu) AlertDialog(onDismissRequest = { favMenu = false }, containerColor = Cal.panel,
+        title = { Text(titleOv ?: song.title) },
+        text = { Text("This song is saved in your Favourites" + (if (favCat.isNotBlank()) " (\"$favCat\")" else "") + ".") },
+        confirmButton = { Column(horizontalAlignment = Alignment.End) {
+            TextButton(onClick = { favMenu = false; scope.launch { try { favEdit = api.favourites().firstOrNull { it.id == favId } } catch (_: Exception) {}; if (favEdit == null) saveMsg = "Couldn't load that favourite. Check your connection and try again." } }) { Text("Edit name, artist or category") }
+            TextButton(onClick = { favMenu = false; onHome("favs") }) { Text("Open a different favourite") }
+        } },
+        dismissButton = { TextButton(onClick = { favMenu = false }) { Text("Cancel") } })
+    favEdit?.let { f -> EditFavouriteDialog(api, f) { saved -> favEdit = null; if (saved != null) { favCat = saved.category; titleOv = saved.title; saveMsg = "Favourite updated." } } }
     if (saveDlg) {
         var cat by remember { mutableStateOf(favCat) }
         var ttl by remember { mutableStateOf(titleOv ?: song.title) }

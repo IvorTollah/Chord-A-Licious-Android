@@ -104,6 +104,51 @@ fun matchFavourite(favs: List<Fav>, title: String, artist: String): Fav? {
     }
 }
 
+/** Edit a saved favourite: its name, artist and category (the chords are left exactly as they are). */
+@Composable
+fun EditFavouriteDialog(api: Api, fav: Fav, onClose: (saved: Fav?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var ttl by remember { mutableStateOf(fav.title) }
+    var artist by remember { mutableStateOf(fav.artist) }
+    var cat by remember { mutableStateOf(fav.category) }
+    var share by remember { mutableStateOf(fav.shared) }
+    var cats by remember { mutableStateOf(listOf<String>()) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { try { cats = api.favourites().map { it.category.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() } } catch (_: Exception) {} }
+    AlertDialog(onDismissRequest = { if (!busy) onClose(null) }, containerColor = Cal.panel,
+        title = { Text("Edit favourite") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Text("Change the name, artist or category. The saved chords are not changed.", color = Cal.muted, fontSize = 13.sp)
+            OutlinedTextField(ttl, { ttl = it }, label = { Text("Song title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(artist, { artist = it }, label = { Text("Artist (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(cat, { cat = it }, label = { Text("Category (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (cats.isNotEmpty()) {
+                Text("Or pick one you already use:", color = Cal.muted, fontSize = 12.sp)
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(cats.size) { ci ->
+                        val c = cats[ci]
+                        FilterChip(selected = cat.trim().equals(c, ignoreCase = true), onClick = { cat = c }, label = { Text(c) })
+                    }
+                }
+            }
+            if (fav.canShare) Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(share, { share = it })
+                Text("In the identification database so other Chord-ers can find it", fontSize = 12.sp, color = Cal.muted, modifier = Modifier.weight(1f))
+            }
+            err?.let { Text(it, color = Cal.bad, fontSize = 13.sp) }
+        } },
+        confirmButton = { TextButton(enabled = !busy && ttl.isNotBlank(), onClick = {
+            busy = true; err = null
+            scope.launch {
+                try { api.editFavourite(fav.id, ttl.trim(), artist.trim(), cat.trim(), share); onClose(fav.copy(title = ttl.trim(), artist = artist.trim(), category = cat.trim(), shared = share)) }
+                catch (e: ApiError) { err = e.msg } catch (e: Exception) { err = "Couldn't save the change. Check your connection and try again." }
+                busy = false
+            }
+        }) { Text(if (busy) "Saving\u2026" else "Save") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = { onClose(null) }) { Text("Cancel") } })
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPlaylists: () -> Unit = {}) {
@@ -112,6 +157,8 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf<Fav?>(null) }
+    var menuFor by remember { mutableStateOf<Fav?>(null) }          // long-press: edit or delete
+    var editing by remember { mutableStateOf<Fav?>(null) }
     val expanded = remember { mutableStateListOf<String>() }
     var q by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
@@ -132,7 +179,7 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
             favs == null || busy -> Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) { CircularProgressIndicator() }
             favs!!.isEmpty() -> Text("Nothing saved yet. Open a song, then Options → Song Info → Save to Favourites.", color = Cal.muted)
             else -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Tap a category to open it. Long-press a song to delete it.", color = Cal.muted, fontSize = 12.sp)
+                Text("Tap a category to open it. Long-press a song to edit or delete it.", color = Cal.muted, fontSize = 12.sp)
                 var shown = favs!!.filter { searchHit(q, it.title, it.artist, it.category) }
                 if (shown.isEmpty() && q.isNotBlank()) {               // nothing has every word typed: offer the closest names
                     shown = favs!!.map { it to searchSimilarity(q, it.title, it.artist, it.category) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
@@ -151,7 +198,7 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
                         Panel(Modifier.fillMaxWidth().combinedClickable(onClick = {
                             busy = true; msg = null
                             scope.launch { try { onOpen(api.openFavourite(f.id)) } catch (e: ApiError) { msg = e.msg } catch (e: Exception) { msg = "Couldn't open that song." }; busy = false }
-                        }, onLongClick = { delete = f })) {
+                        }, onLongClick = { menuFor = f })) {
                             Text(f.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             if (f.artist.isNotBlank()) Text(f.artist, color = Cal.muted, fontSize = 13.sp)
                         }
@@ -161,6 +208,16 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
         }
     }
     if (searching) SearchDialog("Search favourites", q, { q = it }) { searching = false }
+    menuFor?.let { f ->
+        AlertDialog(onDismissRequest = { menuFor = null }, containerColor = Cal.panel,
+            title = { Text(f.title) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { menuFor = null; editing = f }, modifier = Modifier.fillMaxWidth()) { Text("Edit name, artist or category") }
+                TextButton(onClick = { menuFor = null; delete = f }, modifier = Modifier.fillMaxWidth()) { Text("Delete", color = Cal.bad) }
+            } },
+            confirmButton = {}, dismissButton = { TextButton(onClick = { menuFor = null }) { Text("Cancel") } })
+    }
+    editing?.let { f -> EditFavouriteDialog(api, f) { saved -> editing = null; if (saved != null) scope.launch { load() } } }
     delete?.let { f ->
         AlertDialog(onDismissRequest = { delete = null }, containerColor = Cal.panel,
             title = { Text("Delete “${f.title}”?") }, text = { Text("This removes the saved chords and audio copy.") },

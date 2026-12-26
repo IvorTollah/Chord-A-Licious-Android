@@ -27,7 +27,7 @@ data class Song(val title: String, val artist: String, val key: String, val bpm:
                 val artUrl: String = "", val peaks: List<Float> = emptyList(), val favId: String = "", val favCat: String = "", val recording: Boolean = false,
                 val linkUrl: String = "", val localAudio: String = "")
 class Tpl(val mode: String, val i: Int, val sig: String, val inst: String, val tun: String, val name: String)
-data class Fav(val id: String, val title: String, val artist: String, val category: String, val hasAudio: Boolean)
+data class Fav(val id: String, val title: String, val artist: String, val category: String, val hasAudio: Boolean, val shared: Boolean = false, val canShare: Boolean = false)
 class ApiError(val msg: String, val upgrade: Boolean = false, val login: Boolean = false) : IOException(msg)
 
 /** Encrypts the saved login token with a key that lives in the Android Keystore (the key can't be read out of the phone). */
@@ -411,7 +411,7 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         http.newCall(Request.Builder().url("$base/favourites").build()).execute().use { r ->
             if (!r.isSuccessful) throw detail(r)
             val a = JSONObject(r.body!!.string()).optJSONArray("favourites") ?: return@use emptyList<Fav>()
-            (0 until a.length()).map { val o = a.getJSONObject(it); Fav(o.optString("id"), o.optString("title"), o.optString("artist"), o.optString("category"), o.optBoolean("has_audio")) }
+            (0 until a.length()).map { val o = a.getJSONObject(it); Fav(o.optString("id"), o.optString("title"), o.optString("artist"), o.optString("category"), o.optBoolean("has_audio"), o.optBoolean("shared"), o.optBoolean("has_audio") && o.optString("kind") != "recording" && !o.optBoolean("linked")) }
         }
     }
 
@@ -475,6 +475,12 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
             if (!r.isSuccessful) throw detail(r)
             parse(JSONObject(r.body!!.string()))
         }
+    }
+
+    /** Changes a saved favourite's name, artist and category without touching its chords (same endpoint as the website's Edit Favourite). */
+    suspend fun editFavourite(id: String, title: String, artist: String, category: String, share: Boolean) = withContext(Dispatchers.IO) {
+        val j = JSONObject().put("title", title).put("artist", artist).put("category", category).put("share", share)
+        http.newCall(Request.Builder().url("$base/favourites/$id/details").put(j.toString().toRequestBody("application/json".toMediaType())).build()).execute().use { r -> if (!r.isSuccessful) throw detail(r) }
     }
 
     suspend fun deleteFavourite(id: String) = withContext(Dispatchers.IO) {
