@@ -69,7 +69,7 @@ import kotlinx.coroutines.withContext
 
 private fun clock(sec: Double): String { val s = sec.toInt().coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
 /** Deeper analysis from a long-pressed measure is built but held back for 0.9.29 (needs more device testing). */
-private const val DEEPER_ANALYSIS_ENABLED = false
+private const val DEEPER_ANALYSIS_ENABLED = true
 
 private val PIE = listOf(Color(0xFF38BDF8), Color(0xFF19FF5C), Color(0xFFFBBF24), Color(0xFFA78BFA), Color(0xFFFB7185), Color(0xFF2DD4BF))
 
