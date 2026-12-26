@@ -27,7 +27,7 @@ data class Song(val title: String, val artist: String, val key: String, val bpm:
                 val artUrl: String = "", val peaks: List<Float> = emptyList(), val favId: String = "", val favCat: String = "", val recording: Boolean = false,
                 val linkUrl: String = "", val localAudio: String = "")
 class Tpl(val mode: String, val i: Int, val sig: String, val inst: String, val tun: String, val name: String)
-data class Fav(val id: String, val title: String, val artist: String, val category: String, val hasAudio: Boolean, val shared: Boolean = false, val canShare: Boolean = false)
+data class Fav(val id: String, val title: String, val artist: String, val category: String, val hasAudio: Boolean, val shared: Boolean = false, val canShare: Boolean = false, val unknownShare: Boolean = false)
 class ApiError(val msg: String, val upgrade: Boolean = false, val login: Boolean = false) : IOException(msg)
 
 /** Encrypts the saved login token with a key that lives in the Android Keystore (the key can't be read out of the phone). */

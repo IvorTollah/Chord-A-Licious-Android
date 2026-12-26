@@ -869,7 +869,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
         title = { Text(titleOv ?: song.title) },
         text = { Text("This song is saved in your Favourites" + (if (favCat.isNotBlank()) " (\"$favCat\")" else "") + ".") },
         confirmButton = { Column(horizontalAlignment = Alignment.End) {
-            TextButton(onClick = { favMenu = false; scope.launch { try { favEdit = api.favourites().firstOrNull { it.id == favId } } catch (_: Exception) {}; if (favEdit == null) saveMsg = "Couldn't load that favourite. Check your connection and try again." } }) { Text("Edit name, artist or category") }
+            TextButton(onClick = { favMenu = false; favEdit = Fav(favId, titleOv ?: song.title, song.artist, favCat, false, unknownShare = true) }) { Text("Edit name, artist or category") }
             TextButton(onClick = { favMenu = false; onHome("favs") }) { Text("Open a different favourite") }
         } },
         dismissButton = { TextButton(onClick = { favMenu = false }) { Text("Cancel") } })

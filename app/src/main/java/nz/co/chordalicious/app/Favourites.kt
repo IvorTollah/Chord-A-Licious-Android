@@ -115,7 +115,16 @@ fun EditFavouriteDialog(api: Api, fav: Fav, onClose: (saved: Fav?) -> Unit) {
     var cats by remember { mutableStateOf(listOf<String>()) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { try { cats = api.favourites().map { it.category.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() } } catch (_: Exception) {} }
+    var loaded by remember { mutableStateOf(!fav.unknownShare) }      // opened from the song screen: whether it is in the database is fetched in the background
+    var canShare by remember { mutableStateOf(fav.canShare) }
+    LaunchedEffect(Unit) {
+        try {
+            val all = api.favourites()
+            cats = all.map { it.category.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+            all.firstOrNull { it.id == fav.id }?.let { if (fav.unknownShare) { share = it.shared; canShare = it.canShare } }
+        } catch (_: Exception) {}
+        loaded = true
+    }
     AlertDialog(onDismissRequest = { if (!busy) onClose(null) }, containerColor = Cal.panel,
         title = { Text("Edit favourite") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -132,13 +141,14 @@ fun EditFavouriteDialog(api: Api, fav: Fav, onClose: (saved: Fav?) -> Unit) {
                     }
                 }
             }
-            if (fav.canShare) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!loaded) Text("Loading your categories\u2026", color = Cal.muted, fontSize = 12.sp)
+            if (loaded && canShare) Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(share, { share = it })
                 Text("In the identification database so other Chord-ers can find it", fontSize = 12.sp, color = Cal.muted, modifier = Modifier.weight(1f))
             }
             err?.let { Text(it, color = Cal.bad, fontSize = 13.sp) }
         } },
-        confirmButton = { TextButton(enabled = !busy && ttl.isNotBlank(), onClick = {
+        confirmButton = { TextButton(enabled = !busy && loaded && ttl.isNotBlank(), onClick = {
             busy = true; err = null
             scope.launch {
                 try { api.editFavourite(fav.id, ttl.trim(), artist.trim(), cat.trim(), share); onClose(fav.copy(title = ttl.trim(), artist = artist.trim(), category = cat.trim(), shared = share)) }
