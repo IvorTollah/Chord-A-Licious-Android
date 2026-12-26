@@ -867,12 +867,14 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     if (levelCard == "tempo") LevelCard("Tempo", speed, 0.5f, 3f, 0.01f, listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f), { speed = it; if (playing) applySpeed() }, { levelCard = "" })
     if (favMenu) AlertDialog(onDismissRequest = { favMenu = false }, containerColor = Cal.panel,
         title = { Text(titleOv ?: song.title) },
-        text = { Text("This song is saved in your Favourites" + (if (favCat.isNotBlank()) " (\"$favCat\")" else "") + ".") },
-        confirmButton = { Column(horizontalAlignment = Alignment.End) {
-            TextButton(onClick = { favMenu = false; favEdit = Fav(favId, titleOv ?: song.title, song.artist, favCat, false, unknownShare = true) }) { Text("Edit name, artist or category") }
-            TextButton(onClick = { favMenu = false; onHome("favs") }) { Text("Open a different favourite") }
+        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("This song is saved in your Favourites" + (if (favCat.isNotBlank()) " (\"$favCat\")" else "") + ".", color = Cal.muted)
+            Spacer(Modifier.height(2.dp))
+            DlgBtn("Edit name, artist or category", { favMenu = false; favEdit = Fav(favId, titleOv ?: song.title, song.artist, favCat, false, unknownShare = true) }, filled = true)
+            DlgBtn("Open a different favourite", { favMenu = false; onHome("favs") })
+            DlgBtn("Cancel", { favMenu = false }, Cal.muted)
         } },
-        dismissButton = { TextButton(onClick = { favMenu = false }) { Text("Cancel") } })
+        confirmButton = {})
     favEdit?.let { f -> EditFavouriteDialog(api, f) { saved -> favEdit = null; if (saved != null) { favCat = saved.category; titleOv = saved.title; saveMsg = "Favourite updated." } } }
     if (saveDlg) {
         var cat by remember { mutableStateOf(favCat) }

@@ -104,6 +104,14 @@ fun matchFavourite(favs: List<Fav>, title: String, artist: String): Fav? {
     }
 }
 
+/** A full-width dialog button, so a stack of choices lines up evenly across the box. */
+@Composable
+fun DlgBtn(text: String, onClick: () -> Unit, color: androidx.compose.ui.graphics.Color = Cal.steel, filled: Boolean = false) {
+    val shape = RoundedCornerShape(12.dp)
+    if (filled) Button(onClick = onClick, shape = shape, colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = androidx.compose.ui.graphics.Color(0xFF06121F)), modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    else OutlinedButton(onClick = onClick, shape = shape, border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.7f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = color), modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+}
+
 /** Edit a saved favourite: its name, artist and category (the chords are left exactly as they are). */
 @Composable
 fun EditFavouriteDialog(api: Api, fav: Fav, onClose: (saved: Fav?) -> Unit) {
@@ -221,11 +229,12 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
     menuFor?.let { f ->
         AlertDialog(onDismissRequest = { menuFor = null }, containerColor = Cal.panel,
             title = { Text(f.title) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { menuFor = null; editing = f }, modifier = Modifier.fillMaxWidth()) { Text("Edit name, artist or category") }
-                TextButton(onClick = { menuFor = null; delete = f }, modifier = Modifier.fillMaxWidth()) { Text("Delete", color = Cal.bad) }
+            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                DlgBtn("Edit name, artist or category", { menuFor = null; editing = f }, filled = true)
+                DlgBtn("Delete", { menuFor = null; delete = f }, Cal.bad)
+                DlgBtn("Cancel", { menuFor = null }, Cal.muted)
             } },
-            confirmButton = {}, dismissButton = { TextButton(onClick = { menuFor = null }) { Text("Cancel") } })
+            confirmButton = {})
     }
     editing?.let { f -> EditFavouriteDialog(api, f) { saved -> editing = null; if (saved != null) scope.launch { load() } } }
     delete?.let { f ->
