@@ -254,11 +254,14 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     var menuFor by remember { mutableStateOf<Int?>(null) }
     var slowFor by remember { mutableStateOf<Group?>(null) }
     // Deeper analysis (a second opinion from the server's other chord engine on the long-pressed measures)
-    var deepFor by remember { mutableStateOf<Group?>(null) }
+    var deepBlocks by remember { mutableStateOf<List<IntRange>?>(null) }      // the stretches being checked; non-null while the Deeper analysis box is open
     var deepBusy by remember { mutableStateOf(false) }
     var deepErr by remember { mutableStateOf<String?>(null) }
-    var deepRes by remember { mutableStateOf<List<Api.DeepBar>?>(null) }
+    var deepProgress by remember { mutableStateOf("") }
+    val deepMap = remember { mutableStateMapOf<Int, Api.DeepBar>() }          // measure -> what the second engine heard
     val deepPick = remember { mutableStateMapOf<Int, Boolean>() }
+    var deepAsk by remember { mutableStateOf<Pair<IntRange, List<IntRange>>?>(null) }   // this suspect block, and every suspect block in the song
+    val reviewed = remember { mutableStateMapOf<Int, Boolean>() }             // measures already checked with Deeper analysis: no longer flagged as suspect
     var slowVal by remember { mutableFloatStateOf(0.6f) }
     var art by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var showOptions by remember { mutableStateOf(false) }
@@ -361,6 +364,46 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
         var col = 0
         out.forEach { g -> var sp = minOf(g.last - g.first + 1, 4); if (sp > 4 - col) sp = 4 - col; g.span = sp; col = (col + sp) % 4 }
         out
+    }
+    // A stretch of 4+ measures (10 s or more) holding one chord is often right, but sometimes the analysis simply missed the changes.
+    // Those blocks are marked (the same rule as the website) and Deeper analysis can listen to them again.
+    fun endOfBar(i: Int) = if (bars[i].end > bars[i].start) bars[i].end else (bars.getOrNull(i + 1)?.start ?: song.duration)
+    fun chordKeyOf(i: Int): String { val b = edits[i] ?: bars[i].chord; val p = parseChord(b); return if (p == null) b else "${p.root}|${p.suffix}|${p.bass}" }
+    val suspects: List<IntRange> = if (!DEEPER_ANALYSIS_ENABLED || song.recording) emptyList() else run {
+        edits.size; reviewed.size                                                       // read so this recalculates when either changes
+        val out = ArrayList<IntRange>(); var i = 0
+        fun single(k: Int) = (splits[origOf.getOrElse(k) { k }]?.size ?: 1) < 2 && (edits[k] ?: bars[k].chord) != "N.C."
+        while (i < bars.size) {
+            if (!single(i)) { i++; continue }
+            val key = chordKeyOf(i); var j = i
+            while (j + 1 < bars.size && single(j + 1) && chordKeyOf(j + 1) == key) j++
+            val dur = endOfBar(j) - bars[i].start
+            val allDone = (i..j).all { it in edits || reviewed[it] == true }
+            if (j - i + 1 >= 4 && dur >= 10.0 && !allDone) out += i..j
+            i = j + 1
+        }
+        out
+    }
+    fun runDeep(blocks: List<IntRange>) {
+        deepBlocks = blocks; deepMap.clear(); deepPick.clear(); deepErr = null; deepBusy = true; deepProgress = ""
+        scope.launch {
+            try {
+                val flats = Regex("^[A-G]b").containsMatchIn(song.key.removePrefix("Key:").trim())
+                blocks.forEachIndexed { n, blk ->
+                    if (blocks.size > 1) deepProgress = "Block ${n + 1} of ${blocks.size}"
+                    var a = blk.first
+                    while (a <= blk.last) {                                              // the server takes up to about 110 s at a time
+                        var b = a
+                        while (b < blk.last && endOfBar(b + 1) - bars[a].start <= 100.0) b++
+                        val res = api.deepSection(song, bars, a, b, flats, detailed)
+                        res.forEachIndexed { k, d -> deepMap[a + k] = d; deepPick[a + k] = transposeChord(d.chord, shift) != sound(a + k) }
+                        a = b + 1
+                    }
+                }
+                if (deepMap.keys.none { k -> deepPick[k] == true }) blocks.forEach { r -> r.forEach { reviewed[it] = true } }     // the second listen agrees: nothing to flag any more
+            } catch (e: ApiError) { deepErr = e.msg } catch (e: Exception) { deepErr = "Couldn't reach the server. Check your connection and try again." }
+            deepBusy = false
+        }
     }
     val curG = if (cur < 0) -1 else groups.indexOfFirst { cur in it.first..it.last }
     // keep the measure being played fully in view: with a tall grid show a little history above it, with a short one (landscape busker) put it at the top
@@ -697,8 +740,10 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                     val inSlow = gi in slowSel
                     DisposableEffect(gi) { onDispose { boxRects.remove(gi) } }
                     val edited = (g.first..g.last).any { it in edits }
+                    val sus = suspects.any { it.first <= g.last && it.last >= g.first }
                     val frac = if (on) ((pos - g.start) / (g.end - g.start).coerceAtLeast(0.1)).toFloat().coerceIn(0f, 1f) else 0f
-                    Box(Modifier.fillMaxWidth().onGloballyPositioned { boxRects[gi] = it.boundsInRoot() }.clip(shape).background(if (inLoop) Color(0xFF3A2F12) else if (inSlow) Color(0xFF3A1717) else Cal.card)
+                    Box(Modifier.fillMaxWidth().onGloballyPositioned { boxRects[gi] = it.boundsInRoot() }.clip(shape).background(if (inLoop) Color(0xFF3A2F12) else if (inSlow) Color(0xFF3A1717) else if (sus) Color(0xFF2B3649) else Cal.card)
+                        .then(if (sus) Modifier.drawBehind { drawLine(Color(0x8CFBBF24), Offset(0f, size.height - 2.dp.toPx()), Offset(size.width, size.height - 2.dp.toPx()), 4.dp.toPx()) } else Modifier)
                         .then(if (on) Modifier.drawBehind {            // playing: the silver wipe and ONE silver border, both over the whole box
                             val x = size.width * frac
                             drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0x22D7DEE8), Color(0x66D7DEE8)), 0f, maxOf(x, 1f)), Offset.Zero, Size(x, size.height))
@@ -713,23 +758,20 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         Text(if (g.first == g.last) "${bars[g.first].num}" else "${bars[g.first].num}–${bars[g.last].num}", fontSize = if (busker) 13.sp else 10.sp, color = Cal.muted, modifier = Modifier.align(Alignment.TopStart))
                         if (busker && on && beatsLeft != null) Text("$beatsLeft", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFB923C), modifier = Modifier.align(if (slow[g.first] != null) Alignment.BottomEnd else Alignment.TopEnd).padding(end = 2.dp))
                         slow[g.first]?.let { Text("${(it * 100).toInt()}%", fontSize = if (busker) 13.sp else 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF3B3B), modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp)) }
+                        if (sus && !busker) Text("Suspect", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24), modifier = Modifier.align(Alignment.BottomCenter))
                         FitText(g.shown, if (busker) 34f else 19f, Modifier.padding(top = if (busker) 14.dp else 10.dp))        // long names (C#m, Am/C, F#m7) shrink to sit inside the box
                         DropdownMenu(expanded = menuFor == gi, onDismissRequest = { menuFor = null }) {
                             DropdownMenuItem(text = { Text("Edit chord") }, onClick = { menuFor = null; editBar = g.first })
                             DropdownMenuItem(text = { Text("Delete chord") }, onClick = { menuFor = null; editGroup(g, "N.C.") })
                             DropdownMenuItem(text = { Text("Slow measure…") }, onClick = { menuFor = null; slowVal = slow[g.first] ?: 0.6f; slowFor = g })
-                            if (DEEPER_ANALYSIS_ENABLED && !song.recording) DropdownMenuItem(text = { Text(if (g.first == g.last) "Deeper analysis…" else "Deeper analysis of these ${g.last - g.first + 1} measures…") }, onClick = {
-                                menuFor = null; deepFor = g; deepRes = null; deepErr = null; deepBusy = true; deepPick.clear()
-                                scope.launch {
-                                    try {
-                                        val flats = Regex("^[A-G]b").containsMatchIn(song.key.removePrefix("Key:").trim())
-                                        val res = api.deepSection(song, bars, g.first, g.last, flats, detailed)
-                                        res.forEachIndexed { k, d -> deepPick[g.first + k] = transposeChord(d.chord, shift) != sound(g.first + k) }
-                                        deepRes = res
-                                    } catch (e: ApiError) { deepErr = e.msg } catch (e: Exception) { deepErr = "Couldn't reach the server. Check your connection and try again." }
-                                    deepBusy = false
-                                }
-                            })
+                            if (DEEPER_ANALYSIS_ENABLED && !song.recording) {
+                                val blk = suspects.firstOrNull { it.first <= g.last && it.last >= g.first }
+                                if (blk != null) DropdownMenuItem(text = { Text("Deeper analysis of this suspect section (M${bars[blk.first].num}–${bars[blk.last].num})…", color = Color(0xFFFBBF24)) }, onClick = {
+                                    menuFor = null
+                                    if (suspects.size > 1) deepAsk = blk to suspects.toList() else runDeep(listOf(blk))
+                                })
+                                DropdownMenuItem(text = { Text(if (g.first == g.last) "Deeper analysis…" else "Deeper analysis of these ${g.last - g.first + 1} measures…") }, onClick = { menuFor = null; runDeep(listOf(g.first..g.last)) })
+                            }
                         }
                     }
                 }
@@ -1399,52 +1441,74 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
         text = { Text("The audio for this song isn't available in Chord-A-Licious because of copyright restrictions.\n\nThe chords will still move along in time, so you can play along with your own copy of the song, or just practise the changes.", fontSize = 15.sp, lineHeight = 22.sp) },
         confirmButton = { TextButton(onClick = { silentWarn = false; silentWarned = true; togglePlay() }) { Text("Play the chords") } },
         dismissButton = { TextButton(onClick = { silentWarn = false }) { Text("Cancel") } })
-    deepFor?.let { g ->
+    deepAsk?.let { (blk, all) ->
+        AlertDialog(onDismissRequest = { deepAsk = null }, containerColor = Cal.panel, titleContentColor = Cal.text, textContentColor = Cal.text,
+            title = { Text("Deeper analysis") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("There are other suspect single-chord blocks in the song (${all.size - 1} more). Would you like to perform a deeper analysis on those as well?", fontSize = 14.sp, color = Cal.muted)
+                DlgBtn("Analyse all suspect single chord blocks (${all.size})", { deepAsk = null; runDeep(all) }, filled = true)
+                DlgBtn("Just this section (M${bars[blk.first].num}–${bars[blk.last].num})", { deepAsk = null; runDeep(listOf(blk)) })
+                DlgBtn("Cancel", { deepAsk = null }, Cal.muted)
+            } },
+            confirmButton = {})
+    }
+    deepBlocks?.let { blocks ->
         val amber = Color(0xFFFBBF24)
-        val res = deepRes
-        val changed = if (res == null) 0 else res.indices.count { k -> deepPick[g.first + k] == true }
-        AlertDialog(onDismissRequest = { if (!deepBusy) deepFor = null }, containerColor = Cal.panel, titleContentColor = Cal.text, textContentColor = Cal.text,
-            title = { Text(androidx.compose.ui.text.buildAnnotatedString { append("Deeper analysis "); pushStyle(androidx.compose.ui.text.SpanStyle(color = amber)); append(if (g.first == g.last) "(M${bars[g.first].num})" else "(M${bars[g.first].num}–${bars[g.last].num})"); pop() }, fontSize = 20.sp) },
+        val many = blocks.size > 1
+        val total = blocks.sumOf { it.last - it.first + 1 }
+        val done = !deepBusy && deepErr == null && deepMap.isNotEmpty()
+        val changed = blocks.sumOf { r -> r.count { deepPick[it] == true } }
+        fun markReviewed() { blocks.forEach { r -> r.forEach { reviewed[it] = true } } }
+        AlertDialog(onDismissRequest = { if (!deepBusy) deepBlocks = null }, containerColor = Cal.panel, titleContentColor = Cal.text, textContentColor = Cal.text,
+            title = { Text(androidx.compose.ui.text.buildAnnotatedString { append("Deeper analysis "); pushStyle(androidx.compose.ui.text.SpanStyle(color = amber)); append(if (many) "(${blocks.size} blocks)" else if (blocks[0].first == blocks[0].last) "(M${bars[blocks[0].first].num})" else "(M${bars[blocks[0].first].num}–${bars[blocks[0].last].num})"); pop() }, fontSize = 20.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                     if (deepBusy) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp, color = amber)
-                            Text("Listening to just that section again…", fontSize = 14.sp)
+                            Text((if (many) "Listening to those sections again…" else "Listening to just that section again…") + (if (deepProgress.isNotEmpty()) "\n$deepProgress" else ""), fontSize = 14.sp)
                         }
                     } else if (deepErr != null) {
                         Text(deepErr!!, color = Color(0xFFF87171), fontSize = 14.sp)
-                    } else if (res != null) {
-                        val diff = res.indices.count { k -> transposeChord(res[k].chord, shift) != sound(g.first + k) }
-                        Text(if (diff == 0) "The second chord engine agrees with the chords already there. Nothing to change here." else "Different chords were detected in $diff of ${res.size} measure${if (res.size == 1) "" else "s"}. Tick the ones you want to change, then press Use these chords. You can also edit any measure yourself by pressing and holding it.", fontSize = 13.sp, color = Cal.muted)
-                        Row(Modifier.fillMaxWidth()) {
-                            Text("Measure", Modifier.weight(1.1f), fontSize = 11.sp, color = Cal.muted); Text("Current", Modifier.weight(1f), fontSize = 11.sp, color = Cal.muted)
-                            Text("Suggested", Modifier.weight(1.3f), fontSize = 11.sp, color = Cal.muted); Spacer(Modifier.width(40.dp))
-                        }
-                        HorizontalDivider(color = Cal.border)
-                        res.forEachIndexed { k, d ->
-                            val i = g.first + k; val sug = transposeChord(d.chord, shift); val same = sug == sound(i)
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("M${bars[i].num}", Modifier.weight(1.1f), fontWeight = FontWeight.Bold, color = amber, fontSize = 14.sp)
-                                Text(sound(i), Modifier.weight(1f), fontWeight = FontWeight.Bold, color = amber, fontSize = 14.sp)
-                                Column(Modifier.weight(1.3f)) {
-                                    Text(sug, fontWeight = FontWeight.Bold, color = if (same) Cal.muted else amber, fontSize = 14.sp)
-                                    if (d.also.isNotEmpty()) Text("also hears " + d.also.joinToString(", ") { transposeChord(it, shift) }, fontSize = 10.sp, color = Cal.muted)
-                                }
-                                Checkbox(checked = deepPick[i] == true, onCheckedChange = { deepPick[i] = it }, enabled = !same, modifier = Modifier.size(40.dp))
+                    } else if (done) {
+                        val diff = deepMap.keys.count { k -> transposeChord(deepMap[k]!!.chord, shift) != sound(k) }
+                        Text(if (diff == 0) (if (many) "The second listen finds the same chords throughout, so these are probably real held chords. If you can hear changes, you can still edit a measure yourself by pressing and holding it." else "The second chord engine agrees with the chords already there, so this is probably a real held chord. If you can hear changes, you can still edit a measure yourself by pressing and holding it.")
+                            else "Different chords were detected in $diff of $total measure${if (total == 1) "" else "s"}. Tick the ones you want to change, then press Use these chords. You can also edit any measure yourself by pressing and holding it.", fontSize = 13.sp, color = Cal.muted)
+                        if (diff > 0) {
+                            Row(Modifier.fillMaxWidth()) {
+                                Text("Measure", Modifier.weight(1.1f), fontSize = 11.sp, color = Cal.muted); Text("Current", Modifier.weight(1f), fontSize = 11.sp, color = Cal.muted)
+                                Text("Suggested", Modifier.weight(1.3f), fontSize = 11.sp, color = Cal.muted); Spacer(Modifier.width(40.dp))
                             }
+                            HorizontalDivider(color = Cal.border)
+                            blocks.forEach { r ->
+                                if (many) Text("Measures ${bars[r.first].num}–${bars[r.last].num}", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                                r.forEach { i ->
+                                    val d = deepMap[i] ?: return@forEach
+                                    val sug = transposeChord(d.chord, shift); val same = sug == sound(i)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("M${bars[i].num}", Modifier.weight(1.1f), fontWeight = FontWeight.Bold, color = amber, fontSize = 14.sp)
+                                        Text(sound(i), Modifier.weight(1f), fontWeight = FontWeight.Bold, color = amber, fontSize = 14.sp)
+                                        Column(Modifier.weight(1.3f)) {
+                                            Text(sug, fontWeight = FontWeight.Bold, color = if (same) Cal.muted else amber, fontSize = 14.sp)
+                                            if (d.also.isNotEmpty()) Text("also hears " + d.also.joinToString(", ") { transposeChord(it, shift) }, fontSize = 10.sp, color = Cal.muted)
+                                        }
+                                        Checkbox(checked = deepPick[i] == true, onCheckedChange = { deepPick[i] = it }, enabled = !same, modifier = Modifier.size(40.dp))
+                                    }
+                                }
+                            }
+                            Text("Only the ticked measures are changed. This phone shows one chord per measure, so each measure gets the chord that fills most of it.", fontSize = 11.sp, color = Cal.muted)
                         }
-                        Text("Only the ticked measures are changed. This phone shows one chord per measure, so each measure gets the chord that fills most of it.", fontSize = 11.sp, color = Cal.muted)
                     }
                 }
             },
             confirmButton = {
-                if (res != null && !deepBusy && deepErr == null) TextButton(enabled = changed > 0, onClick = {
-                    res.forEachIndexed { k, d -> if (deepPick[g.first + k] == true) edits[g.first + k] = transposeChord(d.chord, -shift) }
-                    freeEdits++; deepFor = null
-                }) { Text(if (changed > 0) "Use these chords ($changed)" else "Use these chords") }
+                if (done && changed > 0) TextButton(onClick = {
+                    blocks.forEach { r -> r.forEach { i -> val d = deepMap[i]; if (d != null && deepPick[i] == true) edits[i] = transposeChord(d.chord, -shift) } }
+                    markReviewed(); freeEdits++; deepBlocks = null
+                }) { Text("Use these chords ($changed)") }
+                else if (done) TextButton(onClick = { markReviewed(); deepBlocks = null }) { Text("Close") }
             },
-            dismissButton = { if (!deepBusy) TextButton(onClick = { deepFor = null }) { Text(if (res != null && deepErr == null) "Keep original" else "Close") } })
+            dismissButton = { if (!deepBusy && !(done && changed == 0)) TextButton(onClick = { if (done) markReviewed(); deepBlocks = null }) { Text(if (done) "Keep original" else "Close") } })
     }
     slowFor?.let { g ->
         val red = Color(0xFFF87171)
