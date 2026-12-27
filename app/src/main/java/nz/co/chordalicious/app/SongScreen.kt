@@ -260,7 +260,6 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     var deepProgress by remember { mutableStateOf("") }
     val deepMap = remember { mutableStateMapOf<Int, Api.DeepBar>() }          // measure -> what the second engine heard
     val deepPick = remember { mutableStateMapOf<Int, Boolean>() }
-    var deepAsk by remember { mutableStateOf<Pair<IntRange, List<IntRange>>?>(null) }   // this suspect block, and every suspect block in the song
     val reviewed = remember { mutableStateMapOf<Int, Boolean>() }             // measures already checked with Deeper analysis: no longer flagged as suspect
     var slowVal by remember { mutableFloatStateOf(0.6f) }
     var art by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -769,8 +768,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                             if (DEEPER_ANALYSIS_ENABLED && !song.recording) {
                                 val blk = suspects.firstOrNull { it.first <= g.last && it.last >= g.first }
                                 if (blk != null) DropdownMenuItem(text = { Text("Deeper analysis of this suspect section (M${bars[blk.first].num}–${bars[blk.last].num})…", color = Color(0xFFFBBF24)) }, onClick = {
-                                    menuFor = null
-                                    if (suspects.size > 1) deepAsk = blk to suspects.toList() else runDeep(listOf(blk))
+                                    menuFor = null; runDeep(listOf(blk))
                                 })
                                 if (suspects.size > 1 || (suspects.size == 1 && blk == null)) DropdownMenuItem(text = { Text("Deeper analysis of all suspect sections (${suspects.size})…", color = Color(0xFFFBBF24)) }, onClick = { menuFor = null; runDeep(suspects.toList()) })
                                 if (blk == null || blk.first != g.first || blk.last != g.last)           // the same stretch as the suspect block: one entry is enough
@@ -1445,17 +1443,6 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
         text = { Text("The audio for this song isn't available in Chord-A-Licious because of copyright restrictions.\n\nThe chords will still move along in time, so you can play along with your own copy of the song, or just practise the changes.", fontSize = 15.sp, lineHeight = 22.sp) },
         confirmButton = { TextButton(onClick = { silentWarn = false; silentWarned = true; togglePlay() }) { Text("Play the chords") } },
         dismissButton = { TextButton(onClick = { silentWarn = false }) { Text("Cancel") } })
-    deepAsk?.let { (blk, all) ->
-        AlertDialog(onDismissRequest = { deepAsk = null }, containerColor = Cal.panel, titleContentColor = Cal.text, textContentColor = Cal.text,
-            title = { Text("Deeper analysis") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("There are other suspect single-chord blocks in the song (${all.size - 1} more). Would you like to perform a deeper analysis on those as well?", fontSize = 14.sp, color = Cal.muted)
-                DlgBtn("Analyse all suspect single chord blocks (${all.size})", { deepAsk = null; runDeep(all) }, filled = true)
-                DlgBtn("Just this section (M${bars[blk.first].num}–${bars[blk.last].num})", { deepAsk = null; runDeep(listOf(blk)) })
-                DlgBtn("Cancel", { deepAsk = null }, Cal.muted)
-            } },
-            confirmButton = {})
-    }
     deepBlocks?.let { blocks ->
         val amber = Color(0xFFFBBF24)
         val many = blocks.size > 1
