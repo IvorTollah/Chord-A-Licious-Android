@@ -582,7 +582,7 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
     }
 
     /** What Deeper analysis found for one measure: the chord that fills most of it, and any others heard in it. */
-    class DeepBar(val chord: String, val also: List<String>)
+    class DeepBar(val chord: String, val also: List<String>, val seq: List<String> = emptyList())
 
     /**
      * Deeper analysis: asks the server's second chord engine to listen again to measures first..last (bars[first].start to the end of bars[last]).
@@ -598,7 +598,9 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
             val arr = JSONObject(body).getJSONArray("measures")
             return (0 until arr.length()).map { k ->
                 val o = arr.getJSONObject(k); val al = o.optJSONArray("also")
-                DeepBar(o.optString("chord", "N.C."), (0 until (al?.length() ?: 0)).map { al!!.getString(it) })
+                val pa = o.optJSONArray("parts")
+                val seq = (0 until (pa?.length() ?: 0)).map { pa!!.getJSONObject(it).optString("chord") }.filter { it.isNotBlank() }.fold(listOf<String>()) { acc, c -> if (acc.lastOrNull() == c) acc else acc + c }
+                DeepBar(o.optString("chord", "N.C."), (0 until (al?.length() ?: 0)).map { al!!.getString(it) }, if (seq.size > 1) seq else emptyList())
             }
         }
         val audioId = song.audioUrl.substringAfterLast('/')

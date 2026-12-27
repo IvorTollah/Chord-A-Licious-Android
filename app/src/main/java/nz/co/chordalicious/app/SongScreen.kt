@@ -755,10 +755,12 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         } else Modifier.border(if (inLoop || inSlow || g.keyTag != null) 2.dp else 1.dp, if (inLoop) Color(0xFFFBBF24) else if (inSlow) Color(0xFFF87171) else if (g.keyTag != null) Color(0xFFFB923C) else if (edited) Cal.good else Cal.border, shape))
                         .combinedClickable(onClick = { if (player != null) seek(g.start) }, onLongClick = { menuFor = gi })
                         .padding(vertical = if (busker) 22.dp else 10.dp, horizontal = 4.dp), Alignment.Center) {
-                        Text(if (g.first == g.last) "${bars[g.first].num}" else "${bars[g.first].num}–${bars[g.last].num}", fontSize = if (busker) 13.sp else 10.sp, color = Cal.muted, modifier = Modifier.align(Alignment.TopStart))
+                        Text(androidx.compose.ui.text.buildAnnotatedString {
+                            append(if (g.first == g.last) "${bars[g.first].num}" else "${bars[g.first].num}–${bars[g.last].num}")
+                            if (sus) { pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold)); append("  Suspect"); pop() }
+                        }, fontSize = if (busker) 13.sp else 10.sp, color = Cal.muted, modifier = Modifier.align(Alignment.TopStart))
                         if (busker && on && beatsLeft != null) Text("$beatsLeft", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFB923C), modifier = Modifier.align(if (slow[g.first] != null) Alignment.BottomEnd else Alignment.TopEnd).padding(end = 2.dp))
                         slow[g.first]?.let { Text("${(it * 100).toInt()}%", fontSize = if (busker) 13.sp else 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF3B3B), modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp)) }
-                        if (sus && !busker) Text("Suspect", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24), modifier = Modifier.align(Alignment.BottomCenter))
                         FitText(g.shown, if (busker) 34f else 19f, Modifier.padding(top = if (busker) 14.dp else 10.dp))        // long names (C#m, Am/C, F#m7) shrink to sit inside the box
                         DropdownMenu(expanded = menuFor == gi, onDismissRequest = { menuFor = null }) {
                             DropdownMenuItem(text = { Text("Edit chord") }, onClick = { menuFor = null; editBar = g.first })
@@ -770,7 +772,8 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                                     menuFor = null
                                     if (suspects.size > 1) deepAsk = blk to suspects.toList() else runDeep(listOf(blk))
                                 })
-                                DropdownMenuItem(text = { Text(if (g.first == g.last) "Deeper analysis…" else "Deeper analysis of these ${g.last - g.first + 1} measures…") }, onClick = { menuFor = null; runDeep(listOf(g.first..g.last)) })
+                                if (blk == null || blk.first != g.first || blk.last != g.last)           // the same stretch as the suspect block: one entry is enough
+                                    DropdownMenuItem(text = { Text(if (g.first == g.last) "Deeper analysis…" else "Deeper analysis of these ${g.last - g.first + 1} measures…") }, onClick = { menuFor = null; runDeep(listOf(g.first..g.last)) })
                             }
                         }
                     }
@@ -1489,8 +1492,9 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                                         Text("M${bars[i].num}", Modifier.weight(1.1f), fontWeight = FontWeight.Bold, color = amber, fontSize = 14.sp)
                                         Text(sound(i), Modifier.weight(1f), fontWeight = FontWeight.Bold, color = amber, fontSize = 14.sp)
                                         Column(Modifier.weight(1.3f)) {
-                                            Text(sug, fontWeight = FontWeight.Bold, color = if (same) Cal.muted else amber, fontSize = 14.sp)
-                                            if (d.also.isNotEmpty()) Text("also hears " + d.also.joinToString(", ") { transposeChord(it, shift) }, fontSize = 10.sp, color = Cal.muted)
+                                            Text(if (d.seq.size > 1) d.seq.joinToString(" → ") { transposeChord(it, shift) } else sug, fontWeight = FontWeight.Bold, color = if (same) Cal.muted else amber, fontSize = 14.sp)
+                                            if (d.seq.size > 1) Text("measure takes $sug", fontSize = 10.sp, color = Cal.muted)
+                                            else if (d.also.isNotEmpty()) Text("also hears " + d.also.joinToString(", ") { transposeChord(it, shift) }, fontSize = 10.sp, color = Cal.muted)
                                         }
                                         Checkbox(checked = deepPick[i] == true, onCheckedChange = { deepPick[i] = it }, enabled = !same, modifier = Modifier.size(40.dp))
                                     }
