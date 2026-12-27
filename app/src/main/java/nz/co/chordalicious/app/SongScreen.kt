@@ -772,6 +772,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                                     menuFor = null
                                     if (suspects.size > 1) deepAsk = blk to suspects.toList() else runDeep(listOf(blk))
                                 })
+                                if (suspects.size > 1 || (suspects.size == 1 && blk == null)) DropdownMenuItem(text = { Text("Deeper analysis of all suspect sections (${suspects.size})…", color = Color(0xFFFBBF24)) }, onClick = { menuFor = null; runDeep(suspects.toList()) })
                                 if (blk == null || blk.first != g.first || blk.last != g.last)           // the same stretch as the suspect block: one entry is enough
                                     DropdownMenuItem(text = { Text(if (g.first == g.last) "Deeper analysis…" else "Deeper analysis of these ${g.last - g.first + 1} measures…") }, onClick = { menuFor = null; runDeep(listOf(g.first..g.last)) })
                             }
