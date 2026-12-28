@@ -168,11 +168,12 @@ fun QueueOfferDialog(api: Api, link: String, onClose: () -> Unit) {
     var state by remember { mutableStateOf("ask") }          // ask, sending, sent, failed
     var info by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = { if (state != "sending") onClose() }, containerColor = Cal.panel,
-        title = { Text(if (state == "sent") "Sent to your account" else "Not analysed yet") },
+        title = { Text(if (state == "sent") "Sent to your account" else if (link.contains("spotify")) "Spotify links" else "Not analysed yet") },
         text = { Text(when (state) {
             "sent" -> (if (info.isNotBlank()) "\u201C$info\u201D is" else "That song is") + " now waiting in your account. On a computer, open chordalicious.co.nz in Chrome or Edge, sign in, press Import a song, then YouTube / Spotify link. It will be listed there. Once it has been analysed, it opens in this app too."
             "failed" -> info
-            else -> (if (link.contains("spotify")) "Spotify does not allow direct listening. Try a YouTube link for the same song: it can be played and analysed right here.\n\n" else "") + "Nobody has analysed this song on the website yet, and new songs can't be analysed on a phone. Send it to your account to analyse later on a computer (Chrome or Edge)?\n\nNote: analysing a streaming link on the website uses one APRA AMCOS track licence (paid, and held in trust for APRA AMCOS). Uploading your own audio file to analyse is free.\n\nYou can also analyse it right here by playing it and letting your microphone listen, which is free, though it will be less accurate than the website."
+            else -> if (link.contains("spotify")) "Spotify does not allow direct listening. Try a YouTube link for the same song: it can be played and analysed right here.\n\nPasted link analysis costs one APRA AMCOS track licence.\n\nYou can still analyse Spotify links with the \u201CAnalyse a song\u201D feature from the home page."
+                else "Nobody has analysed this song on the website yet, and new songs can't be analysed on a phone. Send it to your account to analyse later on a computer (Chrome or Edge)?\n\nNote: analysing a streaming link on the website uses one APRA AMCOS track licence (paid, and held in trust for APRA AMCOS). Uploading your own audio file to analyse is free.\n\nYou can also analyse it right here by playing it and letting your microphone listen, which is free, though it will be less accurate than the website."
         }) },
         confirmButton = {
             if (state == "sent" || state == "failed") TextButton(onClick = onClose) { Text("OK") }

@@ -154,12 +154,8 @@ fun ImportChoiceIcon(kind: Int, k: Float = 2f) {
     val shape = RoundedCornerShape(50)
     if (kind == 0) Box(Modifier.shadow(10.dp, shape, ambientColor = Cal.steel, spotColor = Cal.steel).clip(shape)
         .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF0284C7), Color(0xFF19B86B)))).padding((14 * k / 2).dp), Alignment.Center) { SvgIcon(TRI_FIL, 28f, 26f, (28 * k).dp) }
-    else Row(horizontalArrangement = Arrangement.spacedBy((6 * k).dp), verticalAlignment = Alignment.CenterVertically) {      // streaming link: the YouTube button and the Spotify circle
+    else Row(horizontalArrangement = Arrangement.spacedBy((6 * k).dp), verticalAlignment = Alignment.CenterVertically) {      // streaming link: the YouTube button
         Box(Modifier.shadow(10.dp, shape, ambientColor = RED, spotColor = RED).clip(shape).background(RED).padding(horizontal = (11 * k / 2).dp, vertical = (8 * k / 2).dp), Alignment.Center) { SvgIcon(TRI_VID, 36f, 26f, (26 * k).dp) }
-        val green = Color(0xFF1DB954)
-        Box(Modifier.shadow(10.dp, CircleShape, ambientColor = green, spotColor = green).clip(CircleShape).background(green), Alignment.Center) {
-            SvgIcon(listOf(IconOp("M6 9.6c4.7-1.4 10-1 14.4 1.4", stroke = Color(0xFF0B1A10), sw = 2.4f), IconOp("M6.9 13.7c3.9-1.1 8-.7 11.5 1.1", stroke = Color(0xFF0B1A10), sw = 2.4f), IconOp("M7.8 17.4c3.1-.8 6.2-.5 8.9 1", stroke = Color(0xFF0B1A10), sw = 2.4f)), 26f, 26f, (30 * k).dp)
-        }
     }
 }
 
