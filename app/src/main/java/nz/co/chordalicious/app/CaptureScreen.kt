@@ -161,7 +161,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
     BackHandler { if (phase == "idle") onBack() else { teardown(); phase = "idle" } }
 
     @Composable fun AppButtons() {
-        val apps = listOf("YouTube" to "com.google.android.youtube", "YouTube Music" to "com.google.android.apps.youtube.music", "Spotify" to "com.spotify.music")
+        val apps = listOf("YouTube" to "com.google.android.youtube", "YouTube Music" to "com.google.android.apps.youtube.music")
                     .filter { ctx.packageManager.getLaunchIntentForPackage(it.second) != null }
                 if (apps.isNotEmpty()) Text("Open:", fontSize = 12.sp, color = Cal.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

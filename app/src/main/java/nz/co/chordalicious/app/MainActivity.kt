@@ -120,7 +120,7 @@ fun App(api: Api, refreshTick: Int, linkCode: String = "", onLinkDone: () -> Uni
     LaunchedEffect(sharedText, signedIn) {
         if (sharedText.isNotEmpty() && signedIn) {
             val link = Regex("https?://\\S+").findAll(sharedText).map { it.value }.firstOrNull { it.contains("youtu") || it.contains("spotify.com") }
-            if (link == null) shareNote = "Share a YouTube or Spotify song link to open it here."
+            if (link == null) shareNote = "Share a YouTube song link to open it here."
             else try {
                 val s = api.liveCache(link)
                 if (s != null) { queue = emptyList(); gen++; overlay = ""; openSong(s) }
@@ -173,7 +173,7 @@ fun QueueOfferDialog(api: Api, link: String, onClose: () -> Unit) {
         title = { Text(if (state == "sent") "Sent to your account" else if (link.contains("spotify")) "Spotify links" else "Not analysed yet") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(when (state) {
-            "sent" -> (if (info.isNotBlank()) "\u201C$info\u201D is" else "That song is") + " now waiting in your account. On a computer, open chordalicious.co.nz in Chrome or Edge, sign in, press Import a song, then YouTube / Spotify link. It will be listed there. Once it has been analysed, it opens in this app too."
+            "sent" -> (if (info.isNotBlank()) "\u201C$info\u201D is" else "That song is") + " now waiting in your account. On a computer, open chordalicious.co.nz in Chrome or Edge, sign in, press Import a song, then Streaming link. It will be listed there. Once it has been analysed, it opens in this app too."
             "failed" -> info
             else -> if (link.contains("spotify")) "Spotify does not allow direct listening. Try a YouTube link for the same song: it can be played and analysed right here.\n\nPasted link analysis costs one APRA AMCOS track licence.\n\nYou can still analyse Spotify links with the \u201CAnalyse a song\u201D feature from the home page.\n\nChoose \u201CSend to my account\u201D for later analysis from the website."
                 else "Nobody has analysed this song on the website yet, and new songs can't be analysed on a phone. Send it to your account to analyse later on a computer (Chrome or Edge)?\n\nNote: analysing a streaming link on the website uses one APRA AMCOS track licence (paid, and held in trust for APRA AMCOS). Uploading your own audio file to analyse is free.\n\nYou can also analyse it right here by playing it and letting your microphone listen, which is free, though it will be less accurate than the website."
@@ -417,7 +417,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         if (showLink) AlertDialog(onDismissRequest = { showLink = false }, containerColor = Cal.panel,
             title = { Text("Open a song from a link") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Paste your link here, previously analysed song chords will appear automatically.\n\nIf not then this app will play the song and analyse the audio feed directly, no microphone involved.\n\nEach pasted link will cost you one APRA AMCOS license fee (~18c NZ), you can buy a license track pack in this app.\n\nSpotify does not allow direct audio monitoring, try a YouTube link instead or upload the file directly from your own library for free", fontSize = 13.sp, color = Cal.muted)
+                Text("Paste your link here, previously analysed song chords will appear automatically.\n\nIf not then this app will play the song and analyse the audio feed directly, no microphone involved.\n\nEach pasted link will cost you one APRA AMCOS license fee (~18c NZ), you can buy a license track pack in this app.\n\nOr upload an audio file from your own library for free.", fontSize = 13.sp, color = Cal.muted)
                 OutlinedTextField(value = linkText, onValueChange = { linkText = it }, singleLine = true, placeholder = { Text("https://youtu.be/…") }, modifier = Modifier.fillMaxWidth()) } },
             confirmButton = { TextButton(enabled = linkText.isNotBlank(), onClick = {
                 showLink = false; msg = null
@@ -462,7 +462,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                                 else GlowOutline(listOf(IconOp("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", sw = 1.6f)), 24f, 24f, 48.dp)
                             }
                             GlowText(if (kind == 0) "Microphone" else "Direct from another app", 14.sp, align = androidx.compose.ui.text.style.TextAlign.Center)
-                            Text(if (kind == 0) "Hear it through the room" else "YouTube, Spotify and more. Clean sound, 1 track", fontSize = 11.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(if (kind == 0) "Hear it through the room" else "YouTube and more. Clean sound, 1 track", fontSize = 11.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }
@@ -626,7 +626,7 @@ fun PlansDialog(me: Me, onClose: () -> Unit) {
                     }
                     androidx.compose.material3.HorizontalDivider(color = Cal.border)
                 }
-                Text("* Only YouTube and Spotify links work, on the website. ** Key changes aren't available for song links. *** Streaming links use APRA AMCOS tracks, on the website; uploading your own audio is always free.", fontSize = 11.sp, color = Cal.muted, modifier = Modifier.padding(top = 10.dp))
+                Text("* Only YouTube links work, on the website. ** Key changes aren't available for song links. *** Streaming links use APRA AMCOS tracks, on the website; uploading your own audio is always free.", fontSize = 11.sp, color = Cal.muted, modifier = Modifier.padding(top = 10.dp))
             }
             Text(when (me.tier) { "pro" -> "You're on Pro."; "trial" -> "You're on the Pro trial: ${me.daysLeft} days left."; else -> "You're on the Free version." }, color = Cal.steel, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
             Button(onClick = onClose, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Close") }

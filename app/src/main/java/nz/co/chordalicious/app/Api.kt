@@ -301,7 +301,7 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         if (id != null) return@withContext liveCacheKey("yt:$id", "https://www.youtube.com/watch?v=$id", info)
         val sp = Regex("open\\.spotify\\.com/(?:intl-[a-z]+/)?(?:embed/)?(track|album|playlist|episode|show)/([A-Za-z0-9]{10,30})").find(link)
         if (sp != null) return@withContext liveCacheKey("sp:${sp.groupValues[1]}:${sp.groupValues[2]}", "", info)
-        throw ApiError("Paste a YouTube or Spotify link to the song.")
+        throw ApiError("Paste a YouTube link to the song.")
     }
 
     /** Sends a link to the account's waiting list: it shows up on the website, ready to analyse on a computer. Returns the title if the server found one. */
