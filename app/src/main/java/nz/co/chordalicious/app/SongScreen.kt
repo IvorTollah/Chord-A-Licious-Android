@@ -126,6 +126,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     var favEdit by remember { mutableStateOf<Fav?>(null) }
     var ytWas by remember { mutableStateOf(false) }               // was the video playing when Hide / Show was pressed
     var ytKick by remember { mutableIntStateOf(0) }
+    var ytPressAt by remember { mutableStateOf(0L) }; var ytRetryAt by remember { mutableStateOf(0L) }      // when Play was pressed: YouTube may take a few seconds to start, and the Play button must not flip back meanwhile
     var viaVideo by remember { mutableStateOf(ytMode) }            // a song from a YouTube link opens its video by itself
     var ytHidden by remember { mutableStateOf(false) }             // "Hide": the video window shrinks to a strip, the sound carries on
     var ytWeb by remember { mutableStateOf<android.webkit.WebView?>(null) }
@@ -565,7 +566,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
         if (viaVideo && !ytReady) return
         if (mp == null && !viaVideo && !playing && counting == 0 && !silentWarned) { silentWarn = true; return }      // first play without audio: explain why first
         if (counting > 0) { countJob?.cancel(); counting = 0; bigShow = false }
-        else if (playing) { mp?.pause(); if (viaVideo) yt("calPlayer.pauseVideo()"); playing = false }
+        else if (playing) { mp?.pause(); if (viaVideo) yt("calPlayer.pauseVideo()"); ytPressAt = 0L; playing = false }
         else countJob = scope.launch {
             if (countIn && song.bpm > 0) {
                 val gap = (60000.0 / (song.bpm * speed)).toLong()
@@ -573,7 +574,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 counting = 0
             }
             if (mp != null) { mp.start(); applySpeed() }
-            if (viaVideo) yt("calPlayer.playVideo()")
+            if (viaVideo) { ytPressAt = android.os.SystemClock.elapsedRealtime(); yt("calPlayer.unmute();calPlayer.playVideo()") }
             playing = true
         }
     }
@@ -1082,7 +1083,9 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 YtEmbed(ytId!!, { ytWeb = it }, { ytReady = true; ytErr = null },
                     { t, st ->
                         if (!dragging) pos = (t + ytOffset).coerceIn(0.0, if (dur > 0) dur else Double.MAX_VALUE)
-                        playing = st == 1 || st == 3
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (st == 2 && playing && ytPressAt > 0 && now - ytPressAt < 8000) { if (now - ytRetryAt > 700) { ytRetryAt = now; yt("calPlayer.unmute();calPlayer.playVideo()") } }      // still starting: ask again rather than showing "paused"
+                        else playing = st == 1 || st == 3
                         if (st == 0) { pos = 0.0; queue?.next?.invoke() }
                         if (st == 1 && loopOn && loopEnd > loopStart && pos >= loopEnd) seek(loopStart)
                     },

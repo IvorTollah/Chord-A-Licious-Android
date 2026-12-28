@@ -224,10 +224,24 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 border = if (previous != null && isVideo) androidx.compose.foundation.BorderStroke(1.5.dp, Cal.steel) else null) { Text(if (isVideo && previous != null) "Analyse again (1 track)" else if (isVideo) "Play and analyse" else "Start", fontSize = 18.sp) }
             OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
         } else {
+            @Composable fun GridBlock() {
+            val gridScroll = androidx.compose.foundation.rememberScrollState()
+            LaunchedEffect(chords.size) { if (gridScroll.maxValue - gridScroll.value < 300) gridScroll.animateScrollTo(gridScroll.maxValue) }   // follow the newest chords unless the person has scrolled up
+            Panel(Modifier.fillMaxWidth().heightIn(min = 160.dp, max = if (phase == "live") 300.dp else 560.dp).verticalScroll(gridScroll)) {
+                chords.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { c -> Text(c, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                if (chords.isEmpty()) Text("The chord grid fills in here as the song plays.", color = Cal.muted, fontSize = 14.sp)
+            }
+            }
             if (video.isNotBlank() && phase == "live") YtEmbed(video, {}, {},
                 { t, st -> if (st == 0 || (videoDur[0] > 20 && t >= videoDur[0] - 0.5)) finishNow.value() },
                 { fail("The video did not start playing here. Try another version of the song, or upload an audio file.") },
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), 0, true, { if (it > videoDur[0]) videoDur[0] = it })
+            if (phase == "live") GridBlock()
             if (video.isNotBlank() && phase == "live") Panel(Modifier.fillMaxWidth()) {
                 Text(if (title.isNotBlank()) "\u266B  \u201C$title\u201D" + (if (artist.isNotBlank()) " by $artist" else "") else "\u266B  Now playing", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text("Playing through Chord-A-Licious while the chords build.", fontSize = 13.sp, color = Cal.muted)
@@ -245,17 +259,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 }
                 if (bpm > 0) Text("$keyName · ${bpm.toInt()} bpm", fontSize = 13.sp, color = Cal.muted)
             }
-            val gridScroll = androidx.compose.foundation.rememberScrollState()
-            LaunchedEffect(chords.size) { if (gridScroll.maxValue - gridScroll.value < 300) gridScroll.animateScrollTo(gridScroll.maxValue) }   // follow the newest chords unless the person has scrolled up
-            Panel(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(gridScroll)) {
-                chords.chunked(4).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { c -> Text(c, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-                if (chords.isEmpty()) Text("The chord grid fills in here as the song plays.", color = Cal.muted, fontSize = 14.sp)
-            }
+            if (phase != "live") GridBlock()
             if (phase == "live") Button(onClick = { stopAndFinish() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Finish", fontSize = 17.sp) }
             OutlinedButton(onClick = { teardown(); phase = "idle" }, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
         }
