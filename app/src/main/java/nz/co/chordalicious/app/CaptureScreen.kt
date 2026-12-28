@@ -120,7 +120,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                     ws[0]?.send(bytes.toByteString(0, bytes.size)); heardChunks[0]++
                 } else {
                     held.add(bytes); silentRun[0]++
-                    if (silentRun[0] == 120) scope.launch { if (phase == "live") { held.clear(); finishNow.value() } }        // 12 s of silence after the music: the song has ended
+                    if (silentRun[0] == 50) scope.launch { if (phase == "live") { held.clear(); finishNow.value() } }        // 5 s of silence after the music: the song has ended
                 }
                 heardS = heardChunks[0] / 10
             } else silentS++
@@ -236,7 +236,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                     Text(if (audible[0]) "Monitoring link audio - No Microphone Involved  ${heardS / 60}:${"%02d".format(heardS % 60)}" else (if (video.isNotBlank()) "Starting the song…" else "Waiting for sound… press play in the other app."), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth().height(10.dp), color = Color(0xFF19FF5C), trackColor = Color(0xFF1E293B))
                     if (video.isBlank()) AppButtons()
-                    if (!audible[0] && silentS > 80) Text(if (video.isNotBlank()) "The song did not start playing here. Try Back and another version of the song." else BLOCKED_MSG, color = Color(0xFFFFB020), fontSize = 14.sp)
+                    if (!audible[0] && silentS > 80) Text(if (video.isNotBlank()) "The song did not start playing here. Try Back and another version of the song." else if (silentS > 300) BLOCKED_MSG else "Still waiting for sound. Press play in the other app.", color = Color(0xFFFFB020), fontSize = 14.sp)
                     Text("This does not use the microphone. It listens to the audio the phone is playing.", fontSize = 12.sp, color = Cal.muted)
                     if (video.isNotBlank()) Text("Stay in Chord-A-Licious while the song plays: if you switch to another app, playback is likely to stop and the analysis will stop with it.", fontSize = 12.sp, color = Color(0xFFFFB020))
                 }
