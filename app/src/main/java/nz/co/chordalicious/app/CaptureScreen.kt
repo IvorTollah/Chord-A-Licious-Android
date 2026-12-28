@@ -224,7 +224,10 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 border = if (previous != null && isVideo) androidx.compose.foundation.BorderStroke(1.5.dp, Cal.steel) else null) { Text(if (isVideo && previous != null) "Analyse again (1 track)" else if (isVideo) "Play and analyse" else "Start", fontSize = 18.sp) }
             OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
         } else {
-            if (video.isNotBlank() && phase == "live") YtPlayer(video, { finishNow.value() }, { fail(if (it == 101 || it == 150) "This video can't be played inside Chord-A-Licious (its owner has turned embedding off). Try another version of the song, or upload an audio file." else "YouTube could not play this video here (code $it). Try another version of the song, or upload an audio file.") }, { playerNote = it }, { if (it > videoDur[0]) videoDur[0] = it }, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)))
+            if (video.isNotBlank() && phase == "live") YtEmbed(video, {}, {},
+                { t, st -> if (st == 0 || (videoDur[0] > 20 && t >= videoDur[0] - 0.5)) finishNow.value() },
+                { fail("The video did not start playing here. Try another version of the song, or upload an audio file.") },
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), 0, true, { if (it > videoDur[0]) videoDur[0] = it })
             if (video.isNotBlank() && phase == "live") Panel(Modifier.fillMaxWidth()) {
                 Text(if (title.isNotBlank()) "\u266B  \u201C$title\u201D" + (if (artist.isNotBlank()) " by $artist" else "") else "\u266B  Now playing", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text("Playing through Chord-A-Licious while the chords build.", fontSize = 13.sp, color = Cal.muted)

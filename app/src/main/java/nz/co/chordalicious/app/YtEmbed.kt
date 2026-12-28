@@ -17,8 +17,8 @@ var ytDiag by androidx.compose.runtime.mutableStateOf("")
  */
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun YtEmbed(id: String, onWeb: (android.webkit.WebView?) -> Unit, onReady: () -> Unit, onTick: (Double, Int) -> Unit, onError: (Int) -> Unit, modifier: Modifier, view: Int = 0) {
-    val ready = rememberUpdatedState(onReady); val tick = rememberUpdatedState(onTick); val failed = rememberUpdatedState(onError); val web = rememberUpdatedState(onWeb)
+fun YtEmbed(id: String, onWeb: (android.webkit.WebView?) -> Unit, onReady: () -> Unit, onTick: (Double, Int) -> Unit, onError: (Int) -> Unit, modifier: Modifier, view: Int = 0, play: Boolean = false, onDur: (Double) -> Unit = {}) {
+    val ready = rememberUpdatedState(onReady); val tick = rememberUpdatedState(onTick); val failed = rememberUpdatedState(onError); val web = rememberUpdatedState(onWeb); val durCb = rememberUpdatedState(onDur)
     androidx.compose.ui.viewinterop.AndroidView(modifier = modifier, factory = { c ->
         android.webkit.WebView(c).apply {
             settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.mediaPlaybackRequiresUserGesture = false
@@ -45,13 +45,14 @@ fun YtEmbed(id: String, onWeb: (android.webkit.WebView?) -> Unit, onReady: () ->
                     if (gone || !isAttachedToWindow) return
                     n++
                     evaluateJavascript(tidy, null)
-                    evaluateJavascript("(function(){" + helper + ";var v=document.querySelector('video');if(!v)return 'none';return [v.currentTime,v.paused?1:0,v.ended?1:0,v.readyState,v.videoWidth+'x'+v.videoHeight,v.getVideoPlaybackQuality?v.getVideoPlaybackQuality().totalVideoFrames+'/'+v.getVideoPlaybackQuality().droppedVideoFrames:'-'].join('|')})()") { r ->
+                    evaluateJavascript("(function(){" + helper + ";var v=document.querySelector('video');if(!v)return 'none';return [v.currentTime,v.paused?1:0,v.ended?1:0,v.readyState,v.videoWidth+'x'+v.videoHeight,v.getVideoPlaybackQuality?v.getVideoPlaybackQuality().totalVideoFrames+'/'+v.getVideoPlaybackQuality().droppedVideoFrames:'-',v.duration].join('|')})()") { r ->
                         val q = r.trim('"'); val f = q.split('|')
                         if (f.size >= 4) {
                             if (f.size >= 6 && n % 7 == 0) ytDiag = "video " + f[4] + " frames " + f[5]
                             val t = f[0].toDoubleOrNull() ?: 0.0; val paused = f[1] == "1"; val ended = f[2] == "1"; val rs = f[3].toIntOrNull() ?: 0
-                            if (!found && rs >= 1) { found = true; evaluateJavascript("calPlayer.pauseVideo();", null); ready.value() }
-                            else if (found) { tick.value(t, if (ended) 0 else if (paused) 2 else if (rs < 3) 3 else 1); if (!paused && n % 4 == 0) evaluateJavascript("calPlayer.unmute()", null) }     // YouTube starts muted: undo that as soon as it plays
+                            if (!found && rs >= 1) { found = true; if (play) evaluateJavascript("calPlayer.unmute();calPlayer.playVideo();", null) else evaluateJavascript("calPlayer.pauseVideo();", null); ready.value() }
+                            else if (found) { if (f.size >= 7) { val d = f[6].toDoubleOrNull() ?: 0.0; if (d > 0 && !d.isInfinite()) durCb.value(d) }; if (play && paused && !ended && t < 1.0 && n % 8 == 0) evaluateJavascript("calPlayer.unmute();calPlayer.playVideo()", null)
+                                tick.value(t, if (ended) 0 else if (paused) 2 else if (rs < 3) 3 else 1); if (!paused && n % 4 == 0) evaluateJavascript("calPlayer.unmute()", null) }     // YouTube starts muted: undo that as soon as it plays
                         } else if (!found && n == 70) { gone = true; failed.value(-1) }           // about ten seconds and still no video
                     }
                     postDelayed(this, 150)
