@@ -52,6 +52,32 @@ private val OPEN = mapOf(
     "C|maj7" to f("x32000"), "A|maj7" to f("x02120"), "G|maj7" to f("320002"), "D|maj7" to f("xx0222"), "E|maj7" to f("021100"), "F|maj7" to f("xx3210"),
     "A|sus2" to f("x02200"), "A|sus4" to f("x02230"), "D|sus2" to f("xx0230"), "D|sus4" to f("xx0233"), "E|sus4" to f("022200"),
 )
+
+private val STD_OPEN = intArrayOf(4, 9, 2, 7, 11, 4)
+
+/** A slash chord's own fingering: the plain open shape with its bass note played as the lowest string (A/E = 022220, C/G = 332010, G/B = x20003). null when the bass can't be reached in the first four frets of the three lowest strings. */
+private fun withBass(frets: IntArray, bass: Int?, root: Int): IntArray? {
+    if (bass == null || bass == root) return frets
+    for (s in 0..3) {
+        val n = (bass - STD_OPEN[s] + 12) % 12
+        if (n > 4) continue
+        if (frets[s] == n || frets[s] == -1 || s <= 1) {
+            val out = frets.copyOf()
+            for (k in 0 until s) out[k] = -1
+            out[s] = n
+            return out
+        }
+    }
+    return null
+}
+
+/** An open shape for a chord name, with the bass note under it for slash chords. */
+private fun openShape(base: IntArray, p: Parsed, exact: Boolean): Shape {
+    if (p.bass == null || p.bass == p.root) return Shape(base, simplified = !exact)
+    val b = withBass(base, p.bass, p.root)
+    return if (b != null) Shape(b, simplified = !exact) else Shape(base, simplified = true)
+}
+
 private val E_SHAPE = mapOf(
     "" to intArrayOf(0, 2, 2, 1, 0, 0), "m" to intArrayOf(0, 2, 2, 0, 0, 0), "7" to intArrayOf(0, 2, 0, 1, 0, 0),
     "m7" to intArrayOf(0, 2, 0, 0, 0, 0), "maj7" to intArrayOf(0, 2, 1, 1, 0, 0), "sus4" to intArrayOf(0, 2, 2, 2, 0, 0))
@@ -111,7 +137,7 @@ fun shapeFor(name: String, phrasing: Phrasing): Shape? {
     return when (phrasing) {
         Phrasing.Power -> powerShape(p.root, approx || q != "5" && q != "" && q != "m")
         Phrasing.Triad -> triadShape(p.root, minor, approx || q !in setOf("", "m"))
-        Phrasing.Open -> OPEN["${SHARP[p.root]}|$q"]?.let { Shape(it, simplified = approx) } ?: barreShape(p.root, q, approx)
+        Phrasing.Open -> OPEN["${SHARP[p.root]}|$q"]?.let { openShape(it, p, exact) } ?: barreShape(p.root, q, approx)
             ?: barreShape(p.root, if (minor) "m" else "", true)
         Phrasing.Barre -> barreShape(p.root, q, approx) ?: OPEN["${SHARP[p.root]}|$q"]?.let { Shape(it, simplified = approx) }
             ?: barreShape(p.root, if (minor) "m" else "", true)
@@ -228,7 +254,7 @@ fun shapeOptions(name: String): List<Opt> {
         if (!seen.add(sh.frets.joinToString(","))) return
         out += Opt(mode, out.count { it.mode == mode }, label, sh)
     }
-    OPEN["${SHARP[p.root]}|$q"]?.let { add(Phrasing.Open, "Open", Shape(it, simplified = approx)) }
+    OPEN["${SHARP[p.root]}|$q"]?.let { add(Phrasing.Open, "Open", openShape(it, p, exact)) }
     val f6 = (p.root - 4 + 12) % 12; val f5 = (p.root - 9 + 12) % 12
     E_SHAPE[q]?.let { if (f6 > 0) add(Phrasing.Barre, "Barre", Shape(movable(it, f6), barre = true, simplified = approx)) }
     A_SHAPE[q]?.let { if (f5 > 0) add(Phrasing.Barre, "Barre", Shape(movable(it, f5), barre = true, simplified = approx)) }
@@ -561,14 +587,16 @@ private fun plannerCandidates(name: String, phrasing: Phrasing, tuning: String, 
             Phrasing.Barre -> fromOptions(Phrasing.Barre)
             Phrasing.Triad -> triadsEverywhere(p.root, minor, approx || q !in setOf("", "m"))
             Phrasing.Open -> {
-                val tab = OPEN["${SHARP[p.root]}|$q"]
+                val tab0 = OPEN["${SHARP[p.root]}|$q"]
+                val tabShape = tab0?.let { openShape(it, p, exact) }
+                val tab = tabShape?.frets
                 val eng = searchFrettedScored(INSTRUMENTS["Guitar"]!!, TUNINGS["Standard"]!!, p.root, ivs, Phrasing.Open, approx).map { Cand(it.first, it.second) }
                 if (tab != null) {
                     val fretted = tab.filter { it > 0 }
                     // a table shape with no open string is really a movable barre shape (Gm at the 3rd fret): offer the comfortable low fingerings too
                     if (tab.none { it == 0 } && fretted.isNotEmpty())
-                        listOf(Cand(Shape(tab, simplified = approx), if (fretted.min() >= 3) 2.5 else 0.0)) + eng.filter { !it.shape.frets.contentEquals(tab) }
-                    else listOf(Cand(Shape(tab, simplified = approx), 0.0))
+                        listOf(Cand(tabShape!!, if (fretted.min() >= 3) 2.5 else 0.0)) + eng.filter { !it.shape.frets.contentEquals(tab) }
+                    else listOf(Cand(tabShape!!, 0.0))
                 } else eng + fromOptions(Phrasing.Barre).map { Cand(it.shape, 3.5) }      // no open shape: every low fingering, then the barre shapes as a last resort
             }
         }
