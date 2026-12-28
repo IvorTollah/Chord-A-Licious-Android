@@ -51,8 +51,8 @@ fun ChordDiagram(name: String, shape: Shape?, left: Boolean, width: Dp = 84.dp, 
                 for (m in start..start + octs * 12) if (isWhite(m)) { xs[m] = wi * kw; wi++ }
                 for (m in start..start + octs * 12) if (isWhite(m)) {
                     val x = xs[m]!!; val on = m in shape.frets
-                    drawRect(if (on) Cal.steel else Color(0xFFE2E8F0), Offset(x + 0.8f, 0f), androidx.compose.ui.geometry.Size(kw - 1.6f, h))
-                    drawRect(Color(0xFF475569), Offset(x, 0f), androidx.compose.ui.geometry.Size(kw, h), style = Stroke(1f))
+                    drawRect(if (on) Cal.steel else Color.White, Offset(x + 0.8f, 0f), androidx.compose.ui.geometry.Size(kw - 1.6f, h))
+                    drawRect(Color(0xFF79747E), Offset(x, 0f), androidx.compose.ui.geometry.Size(kw, h), style = Stroke(1f))
                 }
                 for (m in start..start + octs * 12) if (!isWhite(m)) {
                     val x = (xs[m - 1] ?: 0f) + kw * 0.68f; val on = m in shape.frets
@@ -69,9 +69,9 @@ fun ChordDiagram(name: String, shape: Shape?, left: Boolean, width: Dp = 84.dp, 
             val padL = size.width * 0.16f; val padR = size.width * 0.08f; val top = size.height * 0.18f; val bottom = size.height * 0.03f
             val gw = size.width - padL - padR; val gh = size.height - top - bottom
             val sx = gw / (nStr - 1).toFloat(); val fy = gh / 5f
-            val line = Color(0xFF64748B); val ink = Color(0xFFB4C0D0)
+            val line = Color(0xFF938F99); val ink = Cal.text
             fun xOf(s: Int) = padL + (if (left) nStr - 1 - s else s) * sx
-            for (i in 0 until nStr) drawLine(Color(0xFF94A3B8), Offset(padL + i * sx, top), Offset(padL + i * sx, top + gh), 2.4f)
+            for (i in 0 until nStr) drawLine(Color(0xFF79747E), Offset(padL + i * sx, top), Offset(padL + i * sx, top + gh), 2.4f)
             for (r in 0..5) drawLine(if (r == 0 && base == 1) Cal.text else line, Offset(padL, top + r * fy), Offset(padL + gw, top + r * fy), if (r == 0 && base == 1) 5f else 2f)
             if (capo > 0) drawLine(Color(0xFFFB923C), Offset(padL - 3f, top), Offset(padL + gw + 3f, top), 9f, StrokeCap.Round)
             val rad = minOf(sx * 0.4f, fy * 0.4f)
@@ -102,7 +102,7 @@ fun ChordDiagram(name: String, shape: Shape?, left: Boolean, width: Dp = 84.dp, 
 @Composable
 fun SilverProgress(fraction: Float, onChange: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onTap: (() -> Unit)? = null, track: androidx.compose.ui.unit.Dp = 8.dp, knob: Float = 1f) {
     var w by remember { mutableIntStateOf(1) }
-    val silver = Color(0xFFD7DEE8)
+    val silver = Cal.steel
     Canvas(modifier.fillMaxWidth().height(40.dp).onSizeChanged { w = it.width.coerceAtLeast(1) }
         .pointerInput(enabled, onTap != null) { if (enabled) detectTapGestures { o -> if (onTap != null) onTap() else { onChange((o.x / w).coerceIn(0f, 1f)); onDone() } } }
         .pointerInput(enabled) {
@@ -111,17 +111,17 @@ fun SilverProgress(fraction: Float, onChange: (Float) -> Unit, onDone: () -> Uni
             }
         }) {
         val cy = size.height / 2; val th = track.toPx(); val x = size.width * fraction.coerceIn(0f, 1f)
-        drawRoundRect(Color(0xFF1E293B), Offset(0f, cy - th / 2), Size(size.width, th), CornerRadius(th / 2))
+        drawRoundRect(Cal.border, Offset(0f, cy - th / 2), Size(size.width, th), CornerRadius(th / 2))
         if (x > 0f) {
-            for ((k, a) in listOf(16f to 0.06f, 11f to 0.11f, 6f to 0.2f)) {
+            for ((k, a) in listOf(8f to 0.12f)) {
                 val e = (k * knob).dp.toPx()
                 drawRoundRect(silver.copy(alpha = a), Offset(0f, cy - th / 2 - e / 2), Size(x, th + e), CornerRadius((th + e) / 2))
             }
-            drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFF1F5F9), Color(0xFF94A3B8), Color(0xFFE2E8F0)), cy - th / 2, cy + th / 2),
+            drawRoundRect(Cal.steel,
                 Offset(0f, cy - th / 2), Size(x, th), CornerRadius(th / 2))
             drawCircle(silver.copy(alpha = 0.12f), (20 * knob).dp.toPx(), Offset(x, cy))
             drawCircle(silver.copy(alpha = 0.25f), (13 * knob).dp.toPx(), Offset(x, cy))
-            drawCircle(Color(0xFFF8FAFC), (7 * knob).dp.toPx(), Offset(x, cy))
+            drawCircle(Cal.steel, (7 * knob).dp.toPx(), Offset(x, cy))
         }
     }
 }

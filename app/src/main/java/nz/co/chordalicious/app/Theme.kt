@@ -15,38 +15,41 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-// The same palette as the website.
+// Daylight palette: light surfaces; the accent follows the phone's wallpaper on Android 12 and later.
 object Cal {
-    val bg = Color(0xFF090E17)
-    val panel = Color(0xFF111A2E)
-    val card = Color(0xFF131E2B)
-    val cardActive = Color(0xFF1E3254)
-    val border = Color(0xFF233654)
-    val steel = Color(0xFF38BDF8)
-    val steelDark = Color(0xFF0284C7)
-    val highlight = Color(0xFF60A5FA)
-    val text = Color(0xFFF1F5F9)
-    val muted = Color(0xFF94A3B8)
-    val good = Color(0xFF34D399)
-    val bad = Color(0xFFF87171)
+    var bg by mutableStateOf(Color(0xFFF6F2FA))
+    var panel by mutableStateOf(Color(0xFFFFFFFF))
+    var card by mutableStateOf(Color(0xFFECE8F0))
+    var cardActive by mutableStateOf(Color(0xFFDCD2F0))
+    var border by mutableStateOf(Color(0xFFCAC4D0))
+    var steel by mutableStateOf(Color(0xFF6750A4))
+    var steelDark by mutableStateOf(Color(0xFF4F378B))
+    var highlight by mutableStateOf(Color(0xFF6750A4))
+    var text by mutableStateOf(Color(0xFF1D1B20))
+    var muted by mutableStateOf(Color(0xFF49454F))
+    var good by mutableStateOf(Color(0xFF1B7F4B))
+    var bad by mutableStateOf(Color(0xFFB3261E))
+    var scheme by mutableStateOf(lightColorScheme())
+    fun tint(p: Color, amt: Float) = androidx.compose.ui.graphics.lerp(Color.White, p, amt)
+    fun fromPrimary(p: Color, s: androidx.compose.material3.ColorScheme?) {
+        steel = p; steelDark = androidx.compose.ui.graphics.lerp(p, Color.Black, 0.25f); highlight = p
+        bg = s?.surface ?: tint(p, 0.07f); card = s?.surfaceContainerHigh ?: tint(p, 0.12f); cardActive = s?.secondaryContainer ?: tint(p, 0.25f)
+        panel = Color.White; border = s?.outlineVariant ?: tint(p, 0.3f)
+        scheme = lightColorScheme(primary = p, onPrimary = Color.White, secondary = p, onSecondary = Color.White, background = bg, onBackground = text,
+            surface = bg, onSurface = text, surfaceVariant = card, onSurfaceVariant = muted, outline = border, error = bad, onError = Color.White,
+            secondaryContainer = cardActive, onSecondaryContainer = text, surfaceContainerHigh = card, primaryContainer = cardActive, onPrimaryContainer = text)
+    }
 }
-
-private val scheme = darkColorScheme(
-    primary = Cal.steel, onPrimary = Cal.bg,
-    secondary = Cal.highlight, onSecondary = Cal.bg,
-    background = Cal.bg, onBackground = Cal.text,
-    surface = Cal.bg, onSurface = Cal.text,
-    surfaceVariant = Cal.card, onSurfaceVariant = Cal.muted,
-    outline = Cal.border, error = Cal.bad, onError = Cal.bg,
-    secondaryContainer = Cal.cardActive, onSecondaryContainer = Cal.text,
-)
 
 /** Poppins: rounder and livelier than the system font. Each weight is its own file, so bold is never faked. */
 val Poppins = FontFamily(
@@ -64,19 +67,18 @@ private fun poppinsTypography(): Typography {
 }
 
 @Composable
-fun CalTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = scheme, typography = poppinsTypography(), content = content)
+fun CalTheme(content: @Composable () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember {
+        if (android.os.Build.VERSION.SDK_INT >= 31) { val d = androidx.compose.material3.dynamicLightColorScheme(ctx); Cal.fromPrimary(d.primary, d) } else Cal.fromPrimary(Color(0xFF6750A4), null)
+        0
+    }
+    MaterialTheme(colorScheme = Cal.scheme, typography = poppinsTypography(), content = content)
+}
 
 /** A panel with the website's rounded, thin-bordered look. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, pad: androidx.compose.ui.unit.Dp = 16.dp, space: androidx.compose.ui.unit.Dp = 10.dp, glow: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    if (glow) {                      // a bright, glowing bezel that pops off the dark page
-        val shape = RoundedCornerShape(24.dp)
-        Column(modifier.shadow(18.dp, shape, ambientColor = Color(0xFF19FF5C), spotColor = Cal.steel).clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF17264A), Color(0xFF0E182D))))
-            .border(2.5.dp, Brush.linearGradient(listOf(Color(0xFF19FF5C), Cal.steel, Color(0xFFA78BFA))), shape).padding(pad),
-            verticalArrangement = Arrangement.spacedBy(space), content = content)
-        return
-    }
-    val shape = RoundedCornerShape(14.dp)
-    Column(modifier.clip(shape).background(Cal.panel).border(1.dp, Cal.border, shape).padding(pad), verticalArrangement = Arrangement.spacedBy(space), content = content)
+    val shape = RoundedCornerShape(24.dp)
+    Column(modifier.clip(shape).background(Cal.panel).padding(pad), verticalArrangement = Arrangement.spacedBy(space), content = content)
 }

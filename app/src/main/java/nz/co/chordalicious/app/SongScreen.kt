@@ -1,6 +1,7 @@
 // Chord-A-Licious for Android - GPL-3.0-or-later
 package nz.co.chordalicious.app
 
+import androidx.compose.foundation.shape.CircleShape
 import android.media.AudioManager
 import android.media.MediaPlayer
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -591,11 +592,11 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                     if (song.artist.isNotBlank()) Text(song.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 // the key now lives in the Options sheet: here, quick ways to another song
-                val tb = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF16233A)).border(1.dp, Cal.border, RoundedCornerShape(10.dp))
+                val tb = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Cal.card).border(1.dp, Cal.border, RoundedCornerShape(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(tb.clickable { onBack() }, Alignment.Center) { SvgIcon(ICON_HOME, 24f, 24f, 22.dp, tint = Color(0xFFF1F5F9)) }       // back to the home screen
-                Box(tb.clickable { onHome("playlists") }, Alignment.Center) { Text("♫", color = Color(0xFFF1F5F9), fontSize = 20.sp) }
-                Box(tb.clickable { onHome("file") }, Alignment.Center) { FolderGlyph(Color(0xFFF1F5F9), 22.dp) }
+                Box(tb.clickable { onBack() }, Alignment.Center) { SvgIcon(ICON_HOME, 24f, 24f, 22.dp, tint = Cal.text) }       // back to the home screen
+                Box(tb.clickable { onHome("playlists") }, Alignment.Center) { Text("♫", color = Cal.text, fontSize = 20.sp) }
+                Box(tb.clickable { onHome("file") }, Alignment.Center) { FolderGlyph(Cal.text, 22.dp) }
                 Box(tb.clickable {
                     if (favId.isEmpty()) { note = "Save this song to Favourites first, then you can share it." }
                     else scope.launch {
@@ -607,7 +608,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                             ctx.startActivity(android.content.Intent.createChooser(send, "Share this song").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         } catch (e: ApiError) { note = e.msg } catch (e: Exception) { note = "Couldn't make a share link: " + (e.message ?: e.javaClass.simpleName) }
                     }
-                }, Alignment.Center) { ShareGlyph(Color(0xFFF1F5F9), 22.dp) }
+                }, Alignment.Center) { ShareGlyph(Cal.text, 22.dp) }
                 CastButton(castTv, Modifier.size(36.dp))                                                                                  // Chromecast: the icon sits beside Share
                 }
             }
@@ -629,7 +630,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 DropdownMenuItem(text = { Text(if (hideLyrics) "Show lyrics" else "Hide lyrics") }, onClick = { lyricMenu = false; hideLyrics = !hideLyrics })
             }
             }
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF16233A)).border(1.dp, Cal.border, RoundedCornerShape(10.dp))
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Cal.card).border(1.dp, Cal.border, RoundedCornerShape(10.dp))
                 .clickable { if (favId.isEmpty()) saveDlg = true else favMenu = true }, Alignment.Center) { SvgIcon(if (favId.isNotEmpty()) ICON_STAR_FILLED else ICON_STAR, 24f, 24f, 22.dp) }   // not saved yet: the star opens the save box; saved: it opens your Favourites
         }
     }
@@ -656,8 +657,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 }
             }
             val frame = RoundedCornerShape(12.dp)
-            BoxWithConstraints(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = if (compact) 700.dp else 372.dp).shadow(10.dp, frame, ambientColor = Color(0xFFCBD5E1), spotColor = Color(0xFFCBD5E1)).clip(frame)
-                .border(1.5.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFF7F8EA6), Color(0xFFCBD5E1))), frame).padding(vertical = if (compact) 4.dp else 6.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = if (compact) 700.dp else 372.dp).clip(frame).background(Cal.panel).padding(vertical = if (compact) 4.dp else 6.dp)) {
                 val cw = if (compact) ((maxWidth - 8.dp) / 3).coerceAtMost(150.dp) else 116.dp          // landscape: exactly three chords across the width of the plates below
                 val side = ((maxWidth - cw) / 2).coerceAtLeast(0.dp)
                 androidx.compose.foundation.pager.HorizontalPager(pager, contentPadding = PaddingValues(horizontal = side),
@@ -676,8 +676,8 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         .drawBehind {                                        // the silver frame fades in as this page reaches the middle
                             val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceAtMost(1f)
                             val a = 1f - off; val r = CornerRadius(12.dp.toPx())
-                            drawRoundRect(Color(0x14E2E8F0), cornerRadius = r, alpha = a)
-                            drawRoundRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFF8A99B0), Color(0xFFCBD5E1))),
+                            drawRoundRect(Cal.steel.copy(alpha = 0.10f), cornerRadius = r, alpha = a)
+                            drawRoundRect(Cal.steel,
                                 cornerRadius = r, alpha = a, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
                         }
                         .clip(gs)
@@ -743,15 +743,15 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                     val edited = (g.first..g.last).any { it in edits }
                     val sus = suspects.any { it.first <= g.last && it.last >= g.first }
                     val frac = if (on) ((pos - g.start) / (g.end - g.start).coerceAtLeast(0.1)).toFloat().coerceIn(0f, 1f) else 0f
-                    Box(Modifier.fillMaxWidth().onGloballyPositioned { boxRects[gi] = it.boundsInRoot() }.clip(shape).background(if (inLoop) Color(0xFF3A2F12) else if (inSlow) Color(0xFF3A1717) else if (sus) Color(0xFF2B3649) else Cal.card)
+                    Box(Modifier.fillMaxWidth().onGloballyPositioned { boxRects[gi] = it.boundsInRoot() }.clip(shape).background(if (inLoop) Color(0xFFFFF1C9) else if (inSlow) Color(0xFFFFDADA) else if (sus) Color(0xFFFFF4D6) else Cal.card)
                         .then(if (sus) Modifier.drawBehind { drawLine(Color(0x8CFBBF24), Offset(0f, size.height - 2.dp.toPx()), Offset(size.width, size.height - 2.dp.toPx()), 4.dp.toPx()) } else Modifier)
                         .then(if (on) Modifier.drawBehind {            // playing: the silver wipe and ONE silver border, both over the whole box
                             val x = size.width * frac
-                            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0x22D7DEE8), Color(0x66D7DEE8)), 0f, maxOf(x, 1f)), Offset.Zero, Size(x, size.height))
-                            drawLine(Color(0x33CBD5E1), Offset(x, 0f), Offset(x, size.height), 14f)
-                            drawLine(Color(0xFFCBD5E1), Offset(x, 0f), Offset(x, size.height), 3f)
+                            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Cal.steel.copy(alpha = 0.18f), Cal.steel.copy(alpha = 0.40f)), 0f, maxOf(x, 1f)), Offset.Zero, Size(x, size.height))
+                            drawLine(Cal.steel.copy(alpha = 0.2f), Offset(x, 0f), Offset(x, size.height), 10f)
+                            drawLine(Cal.steel, Offset(x, 0f), Offset(x, size.height), 3f)
                             val spread = size.width * 0.5f; val w = 2.dp.toPx()
-                            val glow = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF8A99B0), Color(0xFFF8FAFC), Color(0xFF8A99B0)), x - spread, x + spread)
+                            val glow = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Cal.steel, Cal.steel), x - spread, x + spread)
                             drawRoundRect(glow, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(10.dp.toPx() - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
                         } else Modifier.border(if (inLoop || inSlow || g.keyTag != null) 2.dp else 1.dp, if (inLoop) Color(0xFFFBBF24) else if (inSlow) Color(0xFFF87171) else if (g.keyTag != null) Color(0xFFFB923C) else if (edited) Cal.good else Cal.border, shape))
                         .combinedClickable(onClick = { if (player != null) seek(g.start) }, onLongClick = { menuFor = gi })
@@ -1321,50 +1321,63 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
             os.forEach { (k, v) -> if (k < first) slow[k] = v else if (k >= first + oldCount) slow[k + delta] = v }
             splits[oIdx] = seq; freeEdits++; close()
         }
-        AlertDialog(onDismissRequest = { close() }, containerColor = Cal.panel, titleContentColor = Cal.text, textContentColor = Cal.text,
-            title = { Text(if (barTarget != null) (if (tg != null && tg.last > tg.first) "Edit bars ${bars[tg.first].num}–${bars[tg.last].num}" else "Edit bar ${bars[barTarget].num}") else "Edit every $start") },
-            text = {
-                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (barTarget != null) {
-                        Text("APPLY CHANGE TO", fontSize = 11.sp, color = Cal.muted, fontWeight = FontWeight.Bold)
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { scopeAll = false }) { RadioButton(!scopeAll, { scopeAll = false }); Text("This measure only") }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { scopeAll = true }) { RadioButton(scopeAll, { scopeAll = true }); Text("All $start in the song ($total)") }
+        var door by remember(barTarget, allTarget) { mutableIntStateOf(0) }          // 0 = the three doors, 1 = Change chord, 2 = Fingering
+        val myBlock = if (barTarget != null) suspects.firstOrNull { it.first <= (tg?.last ?: barTarget) && it.last >= (tg?.first ?: barTarget) } else null
+        val deepOk = canDeepen && barTarget != null
+        val heading = if (barTarget != null) (if (tg != null && tg.last > tg.first) "Measures ${bars[tg.first].num}–${bars[tg.last].num}" else "Measure ${bars[barTarget].num}") else "Every $start"
+        fun doneChange() {
+            val name = typed.trim()
+            if (barTarget != null && !scopeAll) { if (tg != null) editGroup(tg, name) }
+            else { for (i in bars.indices) if (sound(i) == start) edits[i] = transposeChord(name, -shift); summaryEdits++ }
+            close()
+        }
+        @Composable fun TopRow(title: String) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Cal.card).clickable { door = 0 }, Alignment.Center) { Text("‹", fontSize = 26.sp, color = Cal.text) }
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cal.text, modifier = Modifier.weight(1f))
+                Text(startLab, fontSize = 15.sp, color = Cal.muted)
+            }
+        }
+        @Composable fun ScopeSeg() {
+            if (barTarget != null) Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(Cal.card).padding(4.dp)) {
+                for ((all, label) in listOf(false to "This measure", true to "All $startLab ($total)")) {
+                    val on = scopeAll == all
+                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(if (on) Cal.panel else Color.Transparent).clickable { scopeAll = all }, Alignment.Center) {
+                        Text(label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = Cal.text) }
+                }
+            }
+        }
+        @Composable fun Door(title: String, hint: String, bg: Color, badge: String? = null, icon: @Composable () -> Unit, onClick: () -> Unit) {
+            Row(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(28.dp)).background(bg).clickable { onClick() }.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(Color.White), Alignment.Center) { icon() }
+                Column(Modifier.weight(1f)) { Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Cal.text); Text(hint, fontSize = 13.sp, color = Cal.muted, maxLines = 1) }
+                if (badge != null) Text(badge, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1D1B20), modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFF59E0B)).padding(horizontal = 9.dp, vertical = 3.dp))
+                Text("›", fontSize = 26.sp, color = Cal.text)
+            }
+        }
+        ModalBottomSheet(onDismissRequest = { close() }, containerColor = Cal.panel, contentColor = Cal.text) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              when (door) {
+                0 -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.size(68.dp).clip(RoundedCornerShape(20.dp)).background(Cal.cardActive), Alignment.Center) { FitText(startLab, 30f, Modifier.padding(horizontal = 6.dp)) }
+                        Column(Modifier.weight(1f)) { Text(heading, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Cal.text); Text("Chord $startLab", fontSize = 13.sp, color = Cal.muted) }
                     }
+                    Door("Change chord", "Swap, add or delete", Cal.card, icon = { Text("⇄", fontSize = 22.sp, color = Cal.text) }) { door = 1 }
                     if (opts.size > 1) {
-                        val o = opts[optPos.coerceIn(0, opts.size - 1)]
-                        val proLocked = !full && (o.mode == Phrasing.Triad || o.mode == Phrasing.Power)
-                        Text("SWAP THE FINGERING OF $startLab", fontSize = 11.sp, color = Cal.muted, fontWeight = FontWeight.Bold)
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, Cal.border, RoundedCornerShape(10.dp)).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedButton({ optPos = (optPos - 1 + opts.size) % opts.size }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(40.dp)) { Text("‹", fontSize = 20.sp) }
-                                Text("${o.label} · ${optPos + 1} of ${opts.size}${if (optPos == curAt) " (in use)" else ""}" + if (!full && proLocked) " 🔒" else "",
-                                    Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                OutlinedButton({ optPos = (optPos + 1) % opts.size }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(40.dp)) { Text("›", fontSize = 20.sp) }
-                            }
-                            ChordDiagram(startLab, o.shape, left, width = 110.dp, capo = capo)
-                            Button(onClick = { useShape() }) { Text(if (proLocked) "Use this shape (Pro)" else if (optPos == curAt) "Keep this shape" else "Use this shape") }
-                            val tplNow = templates[tplKey(baseKey)]
-                            val isTpl = tplNow != null && (tplNow.sig == sigOf(o.shape) || (tplNow.mode == o.mode.name && tplNow.i == o.i))
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable {
-                                if (!full) { needPro("Chord templates") }
-                                else if (isTpl) { templates.remove(tplKey(baseKey)); saveTpl(); note = "$startLab: template removed" }
-                                else {
-                                    templates[tplKey(baseKey)] = Tpl(o.mode.name, o.i, sigOf(o.shape), webInst, tunName, startLab); saveTpl()
-                                    if (optPos != curAt) { swapAll[baseKey] = Swap(o.mode, o.i); swapBar.keys.filter { it.endsWith("|$baseKey") }.forEach { swapBar.remove(it) } }
-                                    note = "$startLab: every $startLab in your future songs will use this shape"
-                                }
-                            }) {
-                                Checkbox(isTpl, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Set as my template for all future $startLab chords" + if (!full) " 🔒" else "", fontSize = 13.sp)
-                            }
-                            if (templates.isNotEmpty()) TextButton(onClick = { showTpl = true }) { Text("My chord templates (${templates.size})") }
-                            if (hasSwap) TextButton(onClick = {
-                                if (scopeAll) { swapAll.remove(baseKey); swapBar.keys.filter { it.endsWith("|$baseKey") }.forEach { swapBar.remove(it) } } else swapBar.remove("$oIdx|$baseKey")
-                                close() }) { Text("Back to the song's phrasing") }
-                        }
+                        val o0 = opts[optPos.coerceIn(0, opts.size - 1)]
+                        Door("Fingering", "${o0.label} · ${optPos + 1} of ${opts.size}", Cal.cardActive, icon = { SvgIcon(listOf(IconOp("M5 3h14v18H5zM5 9h14M5 15h14M10 3v18M14 3v18", stroke = Cal.text, sw = 1.8f)), 24f, 24f, 24.dp) }) { door = 2 }
                     }
-                    Text("ENTER A DIFFERENT CHORD", fontSize = 11.sp, color = Cal.muted, fontWeight = FontWeight.Bold)
+                    if (deepOk) {
+                        val blk = myBlock ?: (tg?.first ?: barTarget!!)..(tg?.last ?: barTarget)
+                        Door("Deeper analysis", if (myBlock != null) "Measures ${bars[blk.first].num} to ${bars[blk.last].num}" else if (blk.first == blk.last) "Listen to this measure again" else "Listen to these ${blk.last - blk.first + 1} measures again",
+                            if (myBlock != null) Color(0xFFFFF1CC) else Cal.card, badge = if (myBlock != null) "Suspect" else null,
+                            icon = { Text("🔍", fontSize = 20.sp) }) { close(); runDeep(listOf(blk)) }
+                    }
+                }
+                1 -> {
+                    TopRow("Change chord")
+                    ScopeSeg()
                     OutlinedTextField(typed, { typed = it }, singleLine = true, isError = !valid && typed.isNotBlank(),
                         label = { Text("Type a chord, e.g. Cadd9 or F#m7b5") }, modifier = Modifier.fillMaxWidth())
                     if (!valid && typed.isNotBlank()) Text("That isn't a chord name I understand.", color = Cal.bad, fontSize = 12.sp)
@@ -1372,35 +1385,64 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         FilterChip(selected = parsed != null && parsed.root == parseChord(r)?.root, onClick = { typed = r + (parsed?.suffix ?: "") }, label = { Text(r) }) } }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(QUALITY_CHOICES) { q ->
                         FilterChip(selected = parsed != null && parsed.suffix == q, onClick = { typed = (Regex("^[A-G][#b]?").find(typed)?.value ?: "C") + q }, label = { Text(if (q.isEmpty()) "major" else q) }) } }
-                    FilterChip(selected = typed.trim() == "N.C.", onClick = { typed = "N.C." }, label = { Text("No chord") })
+                    Button(onClick = { doneChange() }, enabled = valid, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Apply", fontSize = 16.sp) }
                     if (barTarget != null) {
-                        Text("+ ADD CHORDS (PUT A \",\" BETWEEN EACH NEW CHORD)", fontSize = 11.sp, color = Cal.muted, fontWeight = FontWeight.Bold)
+                        Text("ADD CHORDS (A COMMA BETWEEN EACH)", fontSize = 11.sp, color = Cal.muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(addText, { addText = it; addErr = "" }, singleLine = true, placeholder = { Text("e.g. D, C#, F#") }, modifier = Modifier.weight(1f))
-                            OutlinedButton({ addChords() }) { Text("Add") }
+                            FilledTonalButton({ addChords() }) { Text("Add") }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { addKeep = true }) { RadioButton(addKeep, { addKeep = true }); Text("Keep the current chord and add these after it", fontSize = 14.sp) }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { addKeep = false }) { RadioButton(!addKeep, { addKeep = false }); Text("Replace the current chord with these chords", fontSize = 14.sp) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = addKeep, onClick = { addKeep = true }, label = { Text("Keep $startLab, add after") })
+                            FilterChip(selected = !addKeep, onClick = { addKeep = false }, label = { Text("Replace $startLab") })
+                        }
                         if (addErr.isNotBlank()) Text(addErr, color = Cal.bad, fontSize = 12.sp)
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (barTarget != null && tg != null) {
+                            FilledTonalButton(onClick = { editGroup(tg, "N.C."); close() }, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFFDE4E4), contentColor = Color(0xFFB3261E))) { Text("Delete chord") }
+                            if ((tg.first..tg.last).any { it in edits }) FilledTonalButton(onClick = { for (i in tg.first..tg.last) edits.remove(i); close() }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Undo my edit") }
+                        } else FilterChip(selected = typed.trim() == "N.C.", onClick = { typed = "N.C." }, label = { Text("No chord") })
+                    }
+                }
+                else -> {
+                    TopRow("Fingering")
+                    val o = opts[optPos.coerceIn(0, opts.size - 1)]
+                    val proLocked = !full && (o.mode == Phrasing.Triad || o.mode == Phrasing.Power)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Cal.cardActive).padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(52.dp).clickable { optPos = (optPos - 1 + opts.size) % opts.size }, Alignment.Center) { Text("‹", fontSize = 30.sp, color = Cal.text) }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChordDiagram(startLab, o.shape, left, width = 130.dp, capo = capo)
+                            Text("${o.label} · ${optPos + 1} of ${opts.size}${if (optPos == curAt) " (in use)" else ""}" + if (proLocked) " 🔒" else "", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Cal.text, textAlign = TextAlign.Center)
+                        }
+                        Box(Modifier.size(52.dp).clickable { optPos = (optPos + 1) % opts.size }, Alignment.Center) { Text("›", fontSize = 30.sp, color = Cal.text) }
+                    }
+                    ScopeSeg()
+                    Button(onClick = { useShape() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(if (proLocked) "Use this shape (Pro)" else if (optPos == curAt) "Keep this shape" else "Use this shape", fontSize = 16.sp) }
+                    val tplNow = templates[tplKey(baseKey)]
+                    val isTpl = tplNow != null && (tplNow.sig == sigOf(o.shape) || (tplNow.mode == o.mode.name && tplNow.i == o.i))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable {
+                        if (!full) { needPro("Chord templates") }
+                        else if (isTpl) { templates.remove(tplKey(baseKey)); saveTpl(); note = "$startLab: template removed" }
+                        else {
+                            templates[tplKey(baseKey)] = Tpl(o.mode.name, o.i, sigOf(o.shape), webInst, tunName, startLab); saveTpl()
+                            if (optPos != curAt) { swapAll[baseKey] = Swap(o.mode, o.i); swapBar.keys.filter { it.endsWith("|$baseKey") }.forEach { swapBar.remove(it) } }
+                            note = "$startLab: every $startLab in your future songs will use this shape"
+                        }
+                    }) {
+                        Checkbox(isTpl, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Use as my template for all future $startLab chords" + if (!full) " 🔒" else "", fontSize = 13.sp)
+                    }
+                    if (templates.isNotEmpty()) TextButton(onClick = { showTpl = true }) { Text("My chord templates (${templates.size})") }
+                    if (hasSwap) TextButton(onClick = {
+                        if (scopeAll) { swapAll.remove(baseKey); swapBar.keys.filter { it.endsWith("|$baseKey") }.forEach { swapBar.remove(it) } } else swapBar.remove("$oIdx|$baseKey")
+                        close() }) { Text("Back to the song's phrasing") }
                     if (!full) Text("Free: Open and Barre shapes. Triad and Power shapes are part of Pro.", fontSize = 12.sp, color = Cal.muted)
                 }
-            },
-            confirmButton = {
-                TextButton(enabled = valid, onClick = {
-                    val name = typed.trim()
-                    if (barTarget != null && !scopeAll) { if (tg != null) editGroup(tg, name) }
-                    else { for (i in bars.indices) if (sound(i) == start) edits[i] = transposeChord(name, -shift); summaryEdits++ }
-                    close()
-                }) { Text("Apply") }
-            },
-            dismissButton = {
-                Row {
-                    if (barTarget != null && tg != null) { TextButton(onClick = { editGroup(tg, "N.C."); close() }) { Text("Delete") }
-                        if ((tg.first..tg.last).any { it in edits }) TextButton(onClick = { for (i in tg.first..tg.last) edits.remove(i); close() }) { Text("Undo") } }
-                    TextButton(onClick = { close() }) { Text("Cancel") }
-                }
-            })
+              }
+            }
+        }
     }
 
     // enlarged album art, tap anywhere to close (as on the website)

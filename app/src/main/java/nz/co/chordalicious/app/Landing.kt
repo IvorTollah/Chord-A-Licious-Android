@@ -54,7 +54,7 @@ fun BrandPill(modifier: Modifier = Modifier) {
         .border(2.5.dp, Brush.horizontalGradient(listOf(Color(0xFFF1F5F9), Color(0xFF8A99B0), Color(0xFFE2E8F0), Color(0xFF8A99B0), Color(0xFFF1F5F9))), shape).padding(start = 10.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Image(painterResource(R.drawable.badge), contentDescription = "Chord-A-Licious", modifier = Modifier.size(68.dp))
-        Text("Chord-A-Licious", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+        Text("Chord-A-Licious", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF1F5F9), maxLines = 1, softWrap = false, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
     }
 }
 
@@ -71,7 +71,7 @@ fun ChordOfTheMoment(modifier: Modifier = Modifier) {
         if (!pager.isScrollInProgress) pager.animateScrollToPage(pager.settledPage + 1, animationSpec = tween(900, easing = FastOutSlowInEasing))
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("CHORD OF THE MOMENT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Cal.muted, letterSpacing = 1.6.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(start = 4.dp))
+        Text("CHORD OF THE MOMENT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8), letterSpacing = 1.6.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(start = 4.dp))
         HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 12.dp) { p ->
             val c = CHORD_FACTS[order[p % n]]
             val shape = remember(c.name) { shapeFor(c.name.replace("♯", "#").replace("♭", "b"), Phrasing.Open) }
@@ -83,13 +83,13 @@ fun ChordOfTheMoment(modifier: Modifier = Modifier) {
                     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
                         if (shape != null) ChordDiagram(c.name, shape, false, width = 110.dp, highlight = true)
                         else Text(c.name, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, modifier = Modifier.padding(vertical = 24.dp))
-                        Text(c.fact, fontSize = 14.sp, color = Cal.text, textAlign = TextAlign.Center, lineHeight = 19.sp)
-                        if (c.made) Text("* OK we made this up", fontSize = 11.sp, color = Cal.muted)
+                        Text(c.fact, fontSize = 14.sp, color = Color(0xFFF1F5F9), textAlign = TextAlign.Center, lineHeight = 19.sp)
+                        if (c.made) Text("* OK we made this up", fontSize = 11.sp, color = Color(0xFF94A3B8))
                     }
                 }
             }
         }
-        Text("‹  swipe for another chord  ›", fontSize = 12.sp, color = Cal.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text("‹  swipe for another chord  ›", fontSize = 12.sp, color = Color(0xFF94A3B8), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -98,7 +98,7 @@ fun ChordOfTheMoment(modifier: Modifier = Modifier) {
 private fun AnalysingBar() {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         androidx.compose.material3.LinearProgressIndicator(color = Cal.steel, trackColor = Color(0xFF1E293B), modifier = Modifier.width(220.dp))
-        Text("This should take 20–30 seconds", fontSize = 14.sp, color = Cal.muted, textAlign = TextAlign.Center)
+        Text("This should take 20–30 seconds", fontSize = 14.sp, color = Color(0xFF94A3B8), textAlign = TextAlign.Center)
     }
 }
 
@@ -117,7 +117,7 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = 
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Box(Modifier.weight(0.8f), Alignment.Center) { ListeningBadge(ring, pulse, 190.dp, 96.dp, progress) }
                     Column(Modifier.weight(1.4f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text(if (analysing) "Analysing chords in the background…" else if (mic != null) "Listening for a song…" else "Listening to your song…", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
+                        Text(if (analysing) "Analysing chords in the background…" else if (mic != null) "Listening for a song…" else "Listening to your song…", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF1F5F9), textAlign = TextAlign.Center)
                         Spacer(Modifier.height(10.dp))
                         if (analysing) AnalysingBar() else if (mic != null) MicPanel(mic, 44.dp) else ListeningBars(phase, 56.dp)
                         Spacer(Modifier.height(10.dp))
@@ -130,7 +130,7 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = 
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     ListeningBadge(ring, pulse, 220.dp, 112.dp, progress)
                     Spacer(Modifier.height(20.dp))
-                    Text(if (analysing) "Analysing chords in the background…" else if (mic != null) "Listening for a song…" else "Listening to your song…", fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
+                    Text(if (analysing) "Analysing chords in the background…" else if (mic != null) "Listening for a song…" else "Listening to your song…", fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF1F5F9), textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
                     if (analysing) AnalysingBar() else if (mic != null) MicPanel(mic, 64.dp) else ListeningBars(phase, 96.dp)
                     Spacer(Modifier.height(22.dp))
@@ -199,10 +199,10 @@ private fun MicPanel(m: MicState, height: androidx.compose.ui.unit.Dp) {
     val quiet = !m.checking && m.heardMs > 4000 && hist.takeLast(30.coerceAtMost(hist.size)).max() < 0.12f
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(if (m.checking) "Checking…" else "$left", fontSize = if (m.checking) 30.sp else 44.sp, fontWeight = FontWeight.ExtraBold, color = if (left <= 5 && !m.checking) Color(0xFFFFB020) else Cal.text)
-            if (!m.checking) Text(" s left", fontSize = 18.sp, color = Cal.muted, modifier = Modifier.padding(bottom = 7.dp))
+            Text(if (m.checking) "Checking…" else "$left", fontSize = if (m.checking) 30.sp else 44.sp, fontWeight = FontWeight.ExtraBold, color = if (left <= 5 && !m.checking) Color(0xFFFFB020) else Color(0xFFF1F5F9))
+            if (!m.checking) Text(" s left", fontSize = 18.sp, color = Color(0xFF94A3B8), modifier = Modifier.padding(bottom = 7.dp))
         }
-        Text(if (m.checking) "The microphone is off now." else "The microphone is on for ${m.totalS} seconds only,\nthen it switches itself off.", fontSize = 14.sp, lineHeight = 19.sp, color = Cal.muted, textAlign = TextAlign.Center)
+        Text(if (m.checking) "The microphone is off now." else "The microphone is on for ${m.totalS} seconds only,\nthen it switches itself off.", fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFF94A3B8), textAlign = TextAlign.Center)
         val ignore = tick
         Canvas(Modifier.fillMaxWidth().height(height)) {
             val n = hist.size; val gap = 5.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n

@@ -118,22 +118,22 @@ private val SILVER_HI = Color(0xFFF1F5F9)
 /** An icon redrawn as a glowing silver outline (a soft wide stroke under a crisp thin one). */
 @Composable
 fun GlowOutline(ops: List<IconOp>, vw: Float, vh: Float, width: Dp) {
-    val glow = remember(ops) { ops.map { IconOp(it.d, stroke = SILVER_HI.copy(alpha = 0.16f), sw = 3.6f) } }
-    val sharp = remember(ops) { ops.map { IconOp(it.d, stroke = Color(0xFFF8FAFC), sw = 2.1f) } }
-    Box(contentAlignment = Alignment.Center) { SvgIcon(glow, vw, vh, width); SvgIcon(sharp, vw, vh, width) }
+    val ink = Cal.text
+    val sharp = remember(ops, ink) { ops.map { IconOp(it.d, stroke = ink, sw = 2.1f) } }
+    Box(contentAlignment = Alignment.Center) { SvgIcon(sharp, vw, vh, width) }
 }
 
 /** A glyph in glowing silver: a soft translucent copy, a little larger, under the crisp one. */
 @Composable
 fun GlowIcon(size: Dp = 30.dp, glyph: @Composable (Color, Dp) -> Unit) {
-    Box(contentAlignment = Alignment.Center) { glyph(SILVER_HI.copy(alpha = 0.14f), size + 5.dp); glyph(Color(0xFFF8FAFC), size) }
+    Box(contentAlignment = Alignment.Center) { glyph(Cal.text, size) }
 }
 
 /** A tall square-ish button with an icon over a small label, like the website's Favourites and Print / PDF buttons. */
 @Composable
 fun ActionTile(icon: List<IconOp>, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Column(modifier.clip(shape).background(Color(0xFF16233A)).border(1.dp, Cal.border, shape).clickable(enabled = enabled) { onClick() }.padding(vertical = 12.dp, horizontal = 6.dp),
+    Column(modifier.clip(shape).background(Cal.card).clickable(enabled = enabled) { onClick() }.padding(vertical = 12.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SvgIcon(icon, 24f, 24f, 30.dp)
         Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Cal.muted, textAlign = TextAlign.Center, maxLines = 1)
@@ -143,9 +143,7 @@ fun ActionTile(icon: List<IconOp>, label: String, modifier: Modifier = Modifier,
 /** Lettering in glowing silver: a white-to-steel gradient with a soft halo. */
 @Composable
 fun GlowText(text: String, size: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Bold, align: TextAlign? = null) {
-    Text(text, modifier, fontSize = size, fontWeight = weight, textAlign = align,
-        style = androidx.compose.ui.text.TextStyle(brush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFD5DCE6), Color(0xFF9AA8BC))),
-            shadow = androidx.compose.ui.graphics.Shadow(Color(0x77E2E8F0), Offset.Zero, 5f)))
+    Text(text, modifier, fontSize = size, fontWeight = weight, textAlign = align, color = Cal.text)
 }
 
 /** The big picture on an Import choice: kind 0 = a folder with a plus (audio file), 1 = the YouTube play button (link). */
@@ -181,11 +179,10 @@ fun NavBtn(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean 
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val down by src.collectIsPressedAsState()
     val shape = RoundedCornerShape(50)
-    val dark = Color(0xFF0F172A)
-    val bg = if (down) Color(0xFFF8FAFC) else active ?: if (strong) Color(0xFF94A3B8) else Color.Transparent
-    val fg = if (down || strong || active != null) dark else Color(0xFFE2E8F0)
+    val bg = if (down) Cal.cardActive else active ?: if (strong) Color(0xFF1D1B20) else Color.Transparent
+    val fg = if (strong) Color.White else if (active != null) Color(0xFF1D1B20) else Cal.text
     Box(modifier.alpha(if (enabled) 1f else 0.4f).clip(shape).background(bg)
-        .border(1.dp, if (down) Color.White else Color(0xFF8A99B0), shape)
+        .then(if (strong) Modifier else Modifier.border(1.5.dp, Cal.border, shape))
         .clickable(interactionSource = src, indication = null, enabled = enabled) { onClick() }.padding(horizontal = padH), Alignment.Center) { content(fg) }
 }
 
@@ -224,17 +221,9 @@ fun Tile3D(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean 
            content: @Composable ColumnScope.() -> Unit) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val down by src.collectIsPressedAsState()
-    val sink by androidx.compose.animation.core.animateDpAsState(if (down) 5.dp else 0.dp, label = "sink")
     val shape = RoundedCornerShape(radius)
-    val silver = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFF9FB0C8), Color(0xFF6F819C)))
-    Box(modifier.padding(bottom = 6.dp).alpha(if (enabled) 1f else 0.5f)) {
-        Box(Modifier.matchParentSize().offset(y = 6.dp).shadow(if (down) 1.dp else 6.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(shape).background(Color(0xFF070C16)))
-        Column(Modifier.fillMaxSize().offset(y = sink).clip(shape)
-            .background(Color(0xFF1B2A47))                                                      // the panel's own blue, raised on a darker ledge
-            .drawBehind {                                                                       // a faint light along the top edge
-                drawRoundRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x18FFFFFF), Color(0x00FFFFFF)), 0f, size.height * 0.4f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.toPx()))
-            }
+    Box(modifier.padding(bottom = 2.dp).alpha(if (enabled) 1f else 0.5f)) {
+        Column(Modifier.fillMaxSize().clip(shape).background(if (down) Cal.cardActive else Cal.panel)
             .clickable(interactionSource = src, indication = null, enabled = enabled) { onClick() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, content = content)
     }
 }
@@ -242,7 +231,7 @@ fun Tile3D(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean 
 
 /** One line of text that shrinks until it fits the room it has (chord names in the measure boxes). */
 @Composable
-fun FitText(text: String, maxSp: Float, modifier: Modifier = Modifier, color: Color = Cal.steel, minSp: Float = 10f) {
+fun FitText(text: String, maxSp: Float, modifier: Modifier = Modifier, color: Color = Cal.text, minSp: Float = 10f) {
     var size by remember(text, maxSp) { androidx.compose.runtime.mutableFloatStateOf(maxSp) }
     Text(text, modifier.fillMaxWidth(), fontSize = size.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold, color = color, textAlign = TextAlign.Center,
         onTextLayout = { r -> if (r.didOverflowWidth && size > minSp) size = maxOf(minSp, size * 0.9f) })

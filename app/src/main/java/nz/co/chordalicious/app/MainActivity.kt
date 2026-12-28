@@ -12,6 +12,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -46,7 +49,7 @@ class MainActivity : ComponentActivity() {
     private fun codeOf(i: Intent?): String { val u = i?.data ?: return ""; val seg = u.pathSegments; return if (u.host == "chordalicious.co.nz" && seg.size == 2 && seg[0] == "s") seg[1] else "" }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         val api = Api(applicationContext)
         if (BuildConfig.DEBUG) {                                   // test builds keep the last crash so it can be shown (and sent) when the app is opened again
             val old = Thread.getDefaultUncaughtExceptionHandler()
@@ -399,19 +402,19 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 TextButton(onClick = { hit = null; pendingUri = null; after = null }) { Text("Cancel") }
             } })
     }
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        var account by remember { mutableStateOf(false) }
-        var plans by remember { mutableStateOf(false) }
-        BrandPill(Modifier.clickable { android.widget.Toast.makeText(ctx, "Chord-A-Licious version ${BuildConfig.VERSION_LABEL} (build ${BuildConfig.VERSION_CODE})", android.widget.Toast.LENGTH_LONG).show() })       // tap the logo to see which version this is
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(me.email, fontSize = 13.sp, color = Cal.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 6.dp))
-            val orange = androidx.compose.ui.graphics.Color(0xFFFB923C)
+    var account by remember { mutableStateOf(false) }
+    var plans by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 108.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(Cal.steel).clickable { account = true }, Alignment.Center) { Text(me.email.take(1).uppercase(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
+            Text("On the Menu Today", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Cal.text, modifier = Modifier.weight(1f).clickable { android.widget.Toast.makeText(ctx, "Chord-A-Licious version ${BuildConfig.VERSION_LABEL} (build ${BuildConfig.VERSION_CODE})", android.widget.Toast.LENGTH_LONG).show() })
+            val orange = Color(0xFFC2410C)
             when (me.tier) {
-                "pro" -> Pill("PRO", orange, Modifier.width(84.dp), fill = androidx.compose.ui.graphics.Color(0x55FB923C)) { plans = true }
-                "trial" -> Pill("TRIAL · ${me.daysLeft}d", Cal.good, Modifier.width(112.dp)) { plans = true }
-                else -> Pill("FREE", Cal.muted, Modifier.width(84.dp)) { plans = true }
+                "pro" -> Pill("PRO", orange, Modifier.width(72.dp), fill = Color(0x22FB923C)) { plans = true }
+                "trial" -> Pill("TRIAL · ${me.daysLeft}d", Cal.good, Modifier.width(104.dp)) { plans = true }
+                else -> Pill("FREE", Cal.muted, Modifier.width(72.dp)) { plans = true }
             }
-            OutlinedButton(onClick = { account = true }, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.width(96.dp).height(32.dp)) { Text("Account", fontSize = 13.sp) }
         }
         if (account) AccountDialog(api, me) { account = false }
         if (showLink) AlertDialog(onDismissRequest = { showLink = false }, containerColor = Cal.panel,
@@ -444,15 +447,14 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             dismissButton = { TextButton(onClick = { showLink = false }) { Text("Cancel") } })
         if (showAnalyse) androidx.compose.ui.window.Dialog(onDismissRequest = { showAnalyse = false }) {
             val shape = RoundedCornerShape(28.dp)
-            Column(Modifier.fillMaxWidth().shadow(20.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0xFF19FF5C), spotColor = Cal.steel).clip(shape)
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF17264A), androidx.compose.ui.graphics.Color(0xFF0A1222))))
-                .border(2.5.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF19FF5C), Cal.steel, androidx.compose.ui.graphics.Color(0xFFA78BFA))), shape).padding(20.dp),
+            Column(Modifier.fillMaxWidth().shadow(12.dp, shape).clip(shape)
+                .background(Cal.panel) .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 GlowText("Analyse a song", 26.sp)
                 Text("Where is the song playing?", fontSize = 14.sp, color = Cal.muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     for (kind in 0..1) {
-                        val tint = if (kind == 0) androidx.compose.ui.graphics.Color(0xFF38BDF8) else androidx.compose.ui.graphics.Color(0xFF19FF5C)
+                        val tint = if (kind == 0) Cal.steel else Color(0xFF1B7F4B)
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(tint.copy(alpha = 0.12f))
                             .border(2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint, tint.copy(alpha = 0.35f))), RoundedCornerShape(22.dp))
                             .clickable { showAnalyse = false; if (kind == 0) showListen = true else showCapture = true }.padding(vertical = 20.dp, horizontal = 6.dp),
@@ -471,14 +473,13 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         }
         if (showImport) androidx.compose.ui.window.Dialog(onDismissRequest = { showImport = false }) {
             val shape = RoundedCornerShape(28.dp)
-            Column(Modifier.fillMaxWidth().shadow(20.dp, shape, ambientColor = androidx.compose.ui.graphics.Color(0xFF19FF5C), spotColor = Cal.steel).clip(shape)
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF17264A), androidx.compose.ui.graphics.Color(0xFF0A1222))))
-                .border(2.5.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF19FF5C), Cal.steel, androidx.compose.ui.graphics.Color(0xFFA78BFA))), shape).padding(20.dp),
+            Column(Modifier.fillMaxWidth().shadow(12.dp, shape).clip(shape)
+                .background(Cal.panel) .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 GlowText("Import a song", 26.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     for (kind in 0..1) {
-                        val tint = if (kind == 0) androidx.compose.ui.graphics.Color(0xFF38BDF8) else androidx.compose.ui.graphics.Color(0xFFFF3B3B)
+                        val tint = if (kind == 0) Cal.steel else Color(0xFFD32F2F)
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(tint.copy(alpha = 0.12f))
                             .border(2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint, tint.copy(alpha = 0.35f))), RoundedCornerShape(22.dp))
                             .clickable { showImport = false; if (kind == 0) pick.launch(arrayOf("audio/*", "video/*", "application/x-ms-wmv", "application/vnd.ms-asf")) else { linkText = ""; msg = null; showLink = true } }.padding(vertical = 20.dp, horizontal = 6.dp),
@@ -504,49 +505,47 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             api.cancelAnalysis(); analyseJob?.cancel(); analyseJob = null; analysing = false; busy = false; msg = "Cancelled."
         }
         if (plans) PlansDialog(me) { plans = false }
-        Panel(Modifier.fillMaxWidth()) {
-            Text("Song selection", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Cal.muted, letterSpacing = 1.sp)
-            Tile3D({ msg = null; showImport = true }, Modifier.fillMaxWidth(), enabled = !busy) {
-                Column(Modifier.padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ImportTriptych(1.5f)
-                    GlowText("Import a Song", 16.sp)
+        val analyseGo = { if (android.os.Build.VERSION.SDK_INT >= 29) showAnalyse = true else showListen = true }
+        Box(Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(32.dp)).background(Cal.cardActive).clickable(enabled = !busy && !listening) { analyseGo() }, Alignment.Center) {
+            Box(Modifier.size(250.dp).clip(CircleShape).background(Cal.steel.copy(alpha = 0.10f)))
+            Box(Modifier.size(196.dp).clip(CircleShape).background(Cal.steel.copy(alpha = 0.14f)))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(128.dp).shadow(10.dp, CircleShape, spotColor = Cal.steel).clip(CircleShape).background(Cal.steel), Alignment.Center) {
+                    Canvas(Modifier.size(64.dp)) {
+                        val hs = listOf(0.05f, 0.5f, 1f, 0.5f, 0.05f); val gap = size.width / 5f
+                        hs.forEachIndexed { i, h -> val x = gap * (i + 0.5f); val half = size.height * h / 2f
+                            drawLine(Color.White, androidx.compose.ui.geometry.Offset(x, size.height / 2 - half), androidx.compose.ui.geometry.Offset(x, size.height / 2 + half), 7.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }
+                    }
+                }
+                Text("Analyse a song", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            @Composable fun RowScope.MenuTile(label: String, enabled: Boolean = true, onClick: () -> Unit, icon: @Composable () -> Unit) {
+                Column(Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(24.dp)).background(Cal.panel).clickable(enabled = enabled) { onClick() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    icon(); Spacer(Modifier.height(6.dp)); Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Cal.text, maxLines = 1)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Tile3D({ if (me.full) showRec = true else msg = "Recording yourself is part of Pro." }, Modifier.weight(1f).height(98.dp), enabled = !busy) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GlowIcon { c, s -> MicGlyph(c, s) }; Text("Record yourself" + if (me.full) "" else " 🔒", fontSize = 13.sp, color = androidx.compose.ui.graphics.Color(0xFFF1F5F9), fontWeight = FontWeight.SemiBold) } }
-                Tile3D({ showFavs = true }, Modifier.weight(1f).height(98.dp), enabled = !busy) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GlowIcon { c, s -> HeartGlyph(c, s) }; Text("Favourites", fontSize = 13.sp, color = androidx.compose.ui.graphics.Color(0xFFF1F5F9), fontWeight = FontWeight.SemiBold) } }
-            }
-            Tile3D({
+            MenuTile("Recognise" + if (me.full) "" else " 🔒", !busy && !listening, {
                 if (!me.full) msg = "Recognising a song is part of Pro."
                 else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) startRecognise()
                 else askMicId.launch(android.Manifest.permission.RECORD_AUDIO)
-            }, Modifier.fillMaxWidth().height(66.dp), enabled = !busy && !listening) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GlowIcon(30.dp) { c, s -> EarGlyph(c, false, s) }
-                    Text("Recognise a Song" + if (me.full) "" else " 🔒", fontSize = 15.sp, color = androidx.compose.ui.graphics.Color(0xFFF1F5F9), fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Tile3D({ if (android.os.Build.VERSION.SDK_INT >= 29) showAnalyse = true else showListen = true }, Modifier.fillMaxWidth().heightIn(min = 66.dp), enabled = !busy && !listening) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GlowIcon(30.dp) { c, s -> MicGlyph(c, s) }
-                    Column { Text("Analyse a Song", fontSize = 15.sp, color = androidx.compose.ui.graphics.Color(0xFFF1F5F9), fontWeight = FontWeight.SemiBold)
-                        Text("Microphone or another app", fontSize = 11.sp, color = Cal.muted, maxLines = 1) }
-                }
-            }
-            msg?.let { Text(it, color = Cal.bad) }
+            }) { GlowIcon(26.dp) { c, s -> EarGlyph(c, false, s) } }
+            MenuTile("Import", !busy, { msg = null; showImport = true }) { GlowOutline(listOf(IconOp("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", sw = 1.6f)), 24f, 24f, 26.dp) }
+            MenuTile("Record" + if (me.full) "" else " 🔒", !busy, { if (me.full) showRec = true else msg = "Recording yourself is part of Pro." }) { GlowIcon(26.dp) { c, s -> MicGlyph(c, s) } }
+            MenuTile("Favourites", !busy, { showFavs = true }) { GlowIcon(26.dp) { c, s -> HeartGlyph(c, s) } }
         }
-        if (recents.isNotEmpty()) Panel(Modifier.fillMaxWidth(), pad = 12.dp, space = 6.dp) {
-            Text("Recent songs this session", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Cal.muted, letterSpacing = 1.sp)
-            recents.forEach { r ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = !busy) { onSong(r) }.padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("♪", color = Cal.steel, fontSize = 16.sp, modifier = Modifier.width(22.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(r.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        if (r.artist.isNotBlank()) Text(r.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        msg?.let { Text(it, color = Cal.bad) }
+        if (recents.isNotEmpty()) {
+            Text("Recent", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Cal.muted, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Cal.panel).padding(8.dp)) {
+                recents.forEach { r ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(enabled = !busy) { onSong(r) }.padding(vertical = 8.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Cal.cardActive), Alignment.Center) { Text("♪", color = Cal.steel, fontSize = 18.sp) }
+                        Column(Modifier.weight(1f)) {
+                            Text(r.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Cal.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if (r.artist.isNotBlank()) Text(r.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -560,6 +559,15 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             }
         }
         TextButton(onClick = onLogout) { Text("Log out") }
+    }
+    Row(Modifier.align(Alignment.BottomCenter).padding(start = 36.dp, end = 36.dp, bottom = 18.dp).fillMaxWidth().height(68.dp).shadow(10.dp, RoundedCornerShape(34.dp)).clip(RoundedCornerShape(34.dp)).background(Cal.panel),
+        horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(Cal.cardActive).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SvgIcon(listOf(IconOp("M4 11l8-7 8 7v9h-5v-6H9v6H4z", stroke = Cal.text, sw = 2f)), 24f, 24f, 22.dp); Text("Home", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
+        }
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !busy) { showFavs = true }, Alignment.Center) { GlowIcon(24.dp) { c, s -> HeartGlyph(c, s) } }
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable { account = true }, Alignment.Center) { SvgIcon(listOf(IconOp("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2", stroke = Cal.text, sw = 2f)), 24f, 24f, 24.dp) }
+    }
     }
 }
 
