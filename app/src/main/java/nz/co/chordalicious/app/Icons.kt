@@ -106,11 +106,11 @@ private val TRI_MUS = listOf(IconOp(circ(13f, 13f, 12.2f), fill = WHITE),
 private val TRI_FIL = listOf(IconOp("M1.5 5.5a2.5 2.5 0 0 1 2.5-2.5h6.5l2.6 3h10.9A2.5 2.5 0 0 1 26.5 8.5v13A2.5 2.5 0 0 1 24 24H4a2.5 2.5 0 0 1-2.5-2.5z", fill = WHITE),
     IconOp("M14 10v8m-4-4h8", stroke = RED, sw = 2.1f))
 
-/** The website's "Import a Song" icon: a red pill holding YouTube, Spotify and a folder with a plus. */
+/** The website's "Import a Song" icon: a red pill holding YouTube and a folder with a plus. */
 @Composable
 fun ImportTriptych(k: Float = 1f) {
     Row(Modifier.padding(horizontal = (11 * k).dp, vertical = (7 * k).dp), horizontalArrangement = Arrangement.spacedBy((9 * k).dp), verticalAlignment = Alignment.CenterVertically) {
-        for ((ops, vw) in listOf(TRI_VID to 36f, TRI_MUS to 26f, TRI_FIL to 28f)) GlowOutline(ops, vw, 26f, (vw * k).dp)
+        for ((ops, vw) in listOf(TRI_VID to 36f, TRI_FIL to 28f)) GlowOutline(ops, vw, 26f, (vw * k).dp)
     }
 }
 
@@ -213,7 +213,7 @@ fun ImportFill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Row(modifier.shadow(8.dp, shape, ambientColor = RED, spotColor = RED).clip(shape).background(RED).clickable { onClick() }.padding(horizontal = 5.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        SvgIconFit(TRI_VID, 36f, 26f, Modifier.weight(36f).fillMaxHeight()); SvgIconFit(TRI_MUS, 26f, 26f, Modifier.weight(26f).fillMaxHeight()); SvgIconFit(TRI_FIL, 28f, 26f, Modifier.weight(28f).fillMaxHeight())
+        SvgIconFit(TRI_VID, 36f, 26f, Modifier.weight(36f).fillMaxHeight()); SvgIconFit(TRI_FIL, 28f, 26f, Modifier.weight(28f).fillMaxHeight())
     }
 }
 
