@@ -369,7 +369,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     // Those blocks are marked (the same rule as the website) and Deeper analysis can listen to them again.
     fun endOfBar(i: Int) = if (bars[i].end > bars[i].start) bars[i].end else (bars.getOrNull(i + 1)?.start ?: song.duration)
     fun chordKeyOf(i: Int): String { val b = edits[i] ?: bars[i].chord; val p = parseChord(b); return if (p == null) b else "${p.root}|${p.suffix}|${p.bass}" }
-    val suspects: List<IntRange> = if (!DEEPER_ANALYSIS_ENABLED || song.recording) emptyList() else run {
+    val suspects: List<IntRange> = if (!DEEPER_ANALYSIS_ENABLED || song.recording || (song.audioUrl.isBlank() && song.localAudio.isBlank())) emptyList() else run {      // songs that play from a link keep no audio, so nothing can be re-analysed
         edits.size; reviewed.size                                                       // read so this recalculates when either changes
         val out = ArrayList<IntRange>(); var i = 0
         fun single(k: Int) = (splits[origOf.getOrElse(k) { k }]?.size ?: 1) < 2 && (edits[k] ?: bars[k].chord) != "N.C."
