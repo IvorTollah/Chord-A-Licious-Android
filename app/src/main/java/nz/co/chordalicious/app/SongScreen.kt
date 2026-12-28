@@ -369,7 +369,8 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     // Those blocks are marked (the same rule as the website) and Deeper analysis can listen to them again.
     fun endOfBar(i: Int) = if (bars[i].end > bars[i].start) bars[i].end else (bars.getOrNull(i + 1)?.start ?: song.duration)
     fun chordKeyOf(i: Int): String { val b = edits[i] ?: bars[i].chord; val p = parseChord(b); return if (p == null) b else "${p.root}|${p.suffix}|${p.bass}" }
-    val suspects: List<IntRange> = if (!DEEPER_ANALYSIS_ENABLED || song.recording || (song.audioUrl.isBlank() && song.localAudio.isBlank())) emptyList() else run {      // songs that play from a link keep no audio, so nothing can be re-analysed
+    val canDeepen = DEEPER_ANALYSIS_ENABLED && !song.recording && (song.audioUrl.isNotBlank() || song.localAudio.isNotBlank())      // no audio copy (the song plays from a link): nothing to analyse again
+    val suspects: List<IntRange> = if (!canDeepen) emptyList() else run {      // songs that play from a link keep no audio, so nothing can be re-analysed
         edits.size; reviewed.size                                                       // read so this recalculates when either changes
         val out = ArrayList<IntRange>(); var i = 0
         fun single(k: Int) = (splits[origOf.getOrElse(k) { k }]?.size ?: 1) < 2 && (edits[k] ?: bars[k].chord) != "N.C."
@@ -772,7 +773,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                                     menuFor = null; runDeep(listOf(blk))
                                 })
                                 if (suspects.size > 1 || (suspects.size == 1 && blk == null)) DropdownMenuItem(text = { Text("Deeper analysis of all suspect sections (${suspects.size})…", color = Color(0xFFFBBF24)) }, onClick = { menuFor = null; runDeep(suspects.toList()) })
-                                if (blk == null || blk.first != g.first || blk.last != g.last)           // the same stretch as the suspect block: one entry is enough
+                                if (canDeepen && (blk == null || blk.first != g.first || blk.last != g.last))           // the same stretch as the suspect block: one entry is enough
                                     DropdownMenuItem(text = { Text(if (g.first == g.last) "Deeper analysis…" else "Deeper analysis of these ${g.last - g.first + 1} measures…") }, onClick = { menuFor = null; runDeep(listOf(g.first..g.last)) })
                             }
                         }
