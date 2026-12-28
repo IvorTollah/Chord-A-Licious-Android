@@ -365,11 +365,11 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     LaunchedEffect(startAction) {
         if (startAction.startsWith("yt:")) {                                   // a link shared from the YouTube app: same as pasting it
             val text = startAction.removePrefix("yt:")
-            val vid = Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})").find(text)?.groupValues?.get(1)
+            val vid = ytVideoId(text)
             if (vid != null && android.os.Build.VERSION.SDK_INT >= 29) {
                 captureVideo = vid; capturePrev = null; captureChecking = true; showCapture = true
                 scope.launch {
-                    try { val s = api.liveCache(text); if (s != null && showCapture) capturePrev = s } catch (_: Exception) { }
+                    try { val s = api.liveCache(text, info = false); if (s != null && showCapture) capturePrev = s } catch (_: Exception) { }
                     captureChecking = false
                 }
             } else queueLinkAsk = text
@@ -415,11 +415,11 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 OutlinedTextField(value = linkText, onValueChange = { linkText = it }, singleLine = true, placeholder = { Text("https://youtu.be/… or open.spotify.com/…") }, modifier = Modifier.fillMaxWidth()) } },
             confirmButton = { TextButton(enabled = linkText.isNotBlank(), onClick = {
                 showLink = false; msg = null
-                val vid = Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})").find(linkText.trim())?.groupValues?.get(1)
+                val vid = ytVideoId(linkText)
                 if (vid != null && android.os.Build.VERSION.SDK_INT >= 29) {
                     captureVideo = vid; capturePrev = null; captureChecking = true; showCapture = true                  // the screen opens at once; whether the song was analysed before is checked behind it
                     scope.launch {
-                        try { val s = api.liveCache(linkText); if (s != null && showCapture) capturePrev = s }
+                        try { val s = api.liveCache(linkText, info = false); if (s != null && showCapture) capturePrev = s }
                         catch (_: Exception) { }
                         captureChecking = false
                     }

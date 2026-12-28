@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -208,7 +210,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 Text(Store.TRACK_NOTE, fontSize = 13.sp, color = Cal.muted)
                 BuyTracksButton(api, Modifier.fillMaxWidth(), "Buy track packs")
             }
-            if (previous != null && isVideo) Button(onClick = { onSong(previous) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Open the saved chords", fontSize = 18.sp) }
+            if (previous != null && isVideo) Button(onClick = { scope.launch { val full = try { api.liveCacheKey("yt:$video", "https://www.youtube.com/watch?v=$video") } catch (_: Exception) { null }; onSong(full ?: previous) } }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Open the saved chords", fontSize = 18.sp) }
             Button(onClick = {
                 if (!CaptureService.supported()) err = "Listening to this phone needs Android 10 or newer."
                 else scope.launch {
@@ -222,7 +224,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 border = if (previous != null && isVideo) androidx.compose.foundation.BorderStroke(1.5.dp, Cal.steel) else null) { Text(if (isVideo && previous != null) "Analyse again (1 track)" else if (isVideo) "Play and analyse" else "Start", fontSize = 18.sp) }
             OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
         } else {
-            if (video.isNotBlank() && phase == "live") YtPlayer(video, { finishNow.value() }, { fail(if (it == 101 || it == 150) "This video can't be played inside Chord-A-Licious (its owner has turned embedding off). Try another version of the song, or upload an audio file." else "YouTube could not play this video here (code $it). Try another version of the song, or upload an audio file.") }, { playerNote = it }, { if (it > videoDur[0]) videoDur[0] = it }, Modifier.fillMaxWidth().height(2.dp))
+            if (video.isNotBlank() && phase == "live") YtPlayer(video, { finishNow.value() }, { fail(if (it == 101 || it == 150) "This video can't be played inside Chord-A-Licious (its owner has turned embedding off). Try another version of the song, or upload an audio file." else "YouTube could not play this video here (code $it). Try another version of the song, or upload an audio file.") }, { playerNote = it }, { if (it > videoDur[0]) videoDur[0] = it }, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)))
             if (video.isNotBlank() && phase == "live") Panel(Modifier.fillMaxWidth()) {
                 Text(if (title.isNotBlank()) "\u266B  \u201C$title\u201D" + (if (artist.isNotBlank()) " by $artist" else "") else "\u266B  Now playing", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text("Playing through Chord-A-Licious while the chords build.", fontSize = 13.sp, color = Cal.muted)

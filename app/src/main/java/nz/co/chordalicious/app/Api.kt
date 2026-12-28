@@ -296,11 +296,11 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
     }
 
     /** A YouTube link to a song someone has already analysed on the website: its saved chords come back (no listening or analysing here). Null when nobody has analysed it yet. */
-    suspend fun liveCache(link: String): Song? = withContext(Dispatchers.IO) {
-        val id = Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})").find(link.trim())?.groupValues?.get(1)
-        if (id != null) return@withContext liveCacheKey("yt:$id", "https://www.youtube.com/watch?v=$id")
+    suspend fun liveCache(link: String, info: Boolean = true): Song? = withContext(Dispatchers.IO) {
+        val id = ytVideoId(link)
+        if (id != null) return@withContext liveCacheKey("yt:$id", "https://www.youtube.com/watch?v=$id", info)
         val sp = Regex("open\\.spotify\\.com/(?:intl-[a-z]+/)?(?:embed/)?(track|album|playlist|episode|show)/([A-Za-z0-9]{10,30})").find(link)
-        if (sp != null) return@withContext liveCacheKey("sp:${sp.groupValues[1]}:${sp.groupValues[2]}")
+        if (sp != null) return@withContext liveCacheKey("sp:${sp.groupValues[1]}:${sp.groupValues[2]}", "", info)
         throw ApiError("Paste a YouTube or Spotify link to the song.")
     }
 
@@ -344,7 +344,7 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
     }
 
     /** The saved analysis for a recognition-database key ("yt:ID", "up:HASH", ...), or null when there is none. */
-    suspend fun liveCacheKey(key: String, ytLink: String = ""): Song? = withContext(Dispatchers.IO) {
+    suspend fun liveCacheKey(key: String, ytLink: String = "", info: Boolean = true): Song? = withContext(Dispatchers.IO) {
         val u = "$base/live-cache".toHttpUrl().newBuilder().addQueryParameter("key", key).build()
         val j = http.newCall(Request.Builder().url(u).build()).execute().use { r ->
             if (!r.isSuccessful) throw detail(r)
@@ -353,7 +353,7 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         if (!j.optBoolean("hit")) return@withContext null
         if (j.optString("key").isBlank()) j.put("key", j.optString("key_name"))
         if (ytLink.isNotBlank()) j.put("yt_link", ytLink)
-        try {                                                   // lyrics and artwork are fetched fresh, as the website does (never stored)
+        if (info) try {                                         // lyrics and artwork are fetched fresh, as the website does (never stored)
             val u = "$base/live-info".toHttpUrl().newBuilder().addQueryParameter("title", j.optString("title")).addQueryParameter("artist", j.optString("artist"))
                 .addQueryParameter("duration", j.optDouble("duration", 0.0).toString()).build()
             http.newCall(Request.Builder().url(u).build()).execute().use { r ->
@@ -670,3 +670,11 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
 
 /** Things the activity tells the screens: the app came back to the front (for example after paying in the browser). */
 object AppEvents { val resume = androidx.compose.runtime.mutableIntStateOf(0) }
+
+
+/** The video ID in a pasted or shared YouTube link: a single video, or the song a YouTube "Mix" (list=RD + video ID) was made from. Null for other playlists. */
+fun ytVideoId(text: String): String? {
+    val t = text.trim()
+    Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})").find(t)?.let { return it.groupValues[1] }
+    return Regex("[?&]list=RD(?:AMVM)?([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])").find(t)?.groupValues?.get(1)
+}
