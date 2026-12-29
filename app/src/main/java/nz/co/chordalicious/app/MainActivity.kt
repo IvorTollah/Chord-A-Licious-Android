@@ -532,45 +532,40 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         }
         if (plans) PlansDialog(me) { plans = false }
         val analyseGo = { if (android.os.Build.VERSION.SDK_INT >= 29) showAnalyse = true else showListen = true }
-        Box(Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(32.dp)).background(Cal.cardActive).clickable(enabled = !busy && !listening) { analyseGo() }, Alignment.Center) {
-            Box(Modifier.size(250.dp).clip(CircleShape).background(Cal.steel.copy(alpha = 0.10f)))
-            Box(Modifier.size(196.dp).clip(CircleShape).background(Cal.steel.copy(alpha = 0.14f)))
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(128.dp).shadow(10.dp, CircleShape, spotColor = Cal.steel).clip(CircleShape).background(Cal.steel), Alignment.Center) {
-                    WaveGlyph(64.dp)
-                }
-                Text("Analyse a song", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            @Composable fun RowScope.MenuTile(label: String, enabled: Boolean = true, onClick: () -> Unit, icon: @Composable () -> Unit) {
-                // each button has its own pastel colour and its own shape
-                val (tint, wash, shape) = when {
-                    label.startsWith("Recognise") -> Triple(Color(0xFF00897B), Color(0xFFD6F0EC), RoundedCornerShape(10.dp))
-                    label.startsWith("Import") -> Triple(Color(0xFF1E88E5), Color(0xFFDCEBFB), RoundedCornerShape(10.dp))
-                    label.startsWith("Record") -> Triple(Color(0xFFE53935), Color(0xFFFCE0DF), RoundedCornerShape(10.dp))
-                    label.startsWith("Favourites") -> Triple(Color(0xFFD81B60), Color(0xFFFADCE7), RoundedCornerShape(10.dp))
-                    else -> Triple(Color(0xFF7E57C2), Color(0xFFE8E0F6), RoundedCornerShape(10.dp))
-                }
-                Column(Modifier.weight(1f).height(92.dp).clip(shape).background(wash).drawBehind {
-                    // soft shaded rings in the button's own colour, like the Analyse a song block
-                    drawCircle(tint.copy(alpha = 0.10f), size.width * 1.05f, Offset(size.width * 0.5f, size.height * 0.40f))
-                    drawCircle(tint.copy(alpha = 0.14f), size.width * 0.70f, Offset(size.width * 0.5f, size.height * 0.40f))
-                    drawCircle(tint.copy(alpha = 0.18f), size.width * 0.38f, Offset(size.width * 0.5f, size.height * 0.40f))
-                }.clickable(enabled = enabled) { onClick() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalGlyphInk provides tint) { icon() }
-                    Spacer(Modifier.height(6.dp)); Text(label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = Cal.text, maxLines = 1, softWrap = false)
-                }
-            }
-            MenuTile("Recognise" + if (me.full) "" else " 🔒", !busy && !listening, {
+        // One big card per function; swipe left or right to move between them.
+        class HomeCard(val label: String, val tint: Color, val wash: Color, val enabled: Boolean, val onClick: () -> Unit, val icon: @Composable () -> Unit)
+        val white = Color.White
+        val cards = listOf(
+            HomeCard("Analyse a song", Cal.steel, Cal.cardActive, !busy && !listening, { analyseGo() }) { WaveGlyph(64.dp) },
+            HomeCard("Recognise" + if (me.full) "" else " 🔒", Color(0xFF00897B), Color(0xFFD6F0EC), !busy && !listening, {
                 if (!me.full) msg = "Recognising a song is part of Pro."
                 else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) startRecognise()
                 else askMicId.launch(android.Manifest.permission.RECORD_AUDIO)
-            }) { GlowIcon(26.dp) { c, s -> EarGlyph(c, false, s) } }
-            MenuTile("Import", !busy, { msg = null; showImport = true }) { GlowOutline(listOf(IconOp("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", sw = 1.6f)), 24f, 24f, 26.dp) }
-            MenuTile("Record" + if (me.full) "" else " 🔒", !busy, { if (me.full) showRec = true else msg = "Recording yourself is part of Pro." }) { GlowIcon(26.dp) { c, s -> MicGlyph(c, s) } }
-            MenuTile("Favourites", !busy, { showFavs = true }) { GlowIcon(26.dp) { c, s -> HeartGlyph(c, s) } }
-            MenuTile("Playlists", !busy, { plHome = true; showPlaylists = true }) { GlowOutline(listOf(IconOp("M4 6h11M4 11h7M4 16h5M17 17V5l4-1v11M17 17a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z", sw = 1.6f)), 24f, 24f, 26.dp) }
+            }) { androidx.compose.runtime.CompositionLocalProvider(LocalGlyphInk provides white) { GlowIcon(64.dp) { c, s -> EarGlyph(c, false, s) } } },
+            HomeCard("Import", Color(0xFF1E88E5), Color(0xFFDCEBFB), !busy, { msg = null; showImport = true }) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphInk provides white) { GlowOutline(listOf(IconOp("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", sw = 1.6f)), 24f, 24f, 64.dp) } },
+            HomeCard("Record" + if (me.full) "" else " 🔒", Color(0xFFE53935), Color(0xFFFCE0DF), !busy, { if (me.full) showRec = true else msg = "Recording yourself is part of Pro." }) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphInk provides white) { GlowIcon(64.dp) { c, s -> MicGlyph(c, s) } } },
+            HomeCard("Favourites", Color(0xFFD81B60), Color(0xFFFADCE7), !busy, { showFavs = true }) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphInk provides white) { GlowIcon(64.dp) { c, s -> HeartGlyph(c, s) } } },
+            HomeCard("Playlists", Color(0xFF7E57C2), Color(0xFFE8E0F6), !busy, { plHome = true; showPlaylists = true }) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalGlyphInk provides white) { GlowOutline(listOf(IconOp("M4 6h11M4 11h7M4 16h5M17 17V5l4-1v11M17 17a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z", sw = 1.6f)), 24f, 24f, 64.dp) } }
+        )
+        val pager = androidx.compose.foundation.pager.rememberPagerState { cards.size }
+        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 12.dp) { i ->
+            val c = cards[i]
+            Box(Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(32.dp)).background(c.wash).clickable(enabled = c.enabled) { c.onClick() }, Alignment.Center) {
+                Box(Modifier.size(250.dp).clip(CircleShape).background(c.tint.copy(alpha = 0.10f)))
+                Box(Modifier.size(196.dp).clip(CircleShape).background(c.tint.copy(alpha = 0.14f)))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(Modifier.size(128.dp).shadow(10.dp, CircleShape, spotColor = c.tint).clip(CircleShape).background(c.tint), Alignment.Center) { c.icon() }
+                    Text(c.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
+                }
+                Text(if (i < cards.size - 1) "swipe for more  ›" else "‹  swipe back", fontSize = 12.sp, color = Cal.muted, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 12.dp))
+                Row(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    cards.indices.forEach { d -> Box(Modifier.size(if (d == i) 8.dp else 6.dp).clip(CircleShape).background(if (d == i) c.tint else c.tint.copy(alpha = 0.3f))) }
+                }
+            }
         }
         msg?.let { Text(it, color = Cal.bad) }
         if (recents.isNotEmpty()) {
