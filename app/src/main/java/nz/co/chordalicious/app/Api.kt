@@ -27,7 +27,7 @@ data class Song(val title: String, val artist: String, val key: String, val bpm:
                 val artUrl: String = "", val peaks: List<Float> = emptyList(), val favId: String = "", val favCat: String = "", val recording: Boolean = false,
                 val linkUrl: String = "", val localAudio: String = "")
 class Tpl(val mode: String, val i: Int, val sig: String, val inst: String, val tun: String, val name: String)
-data class Fav(val id: String, val title: String, val artist: String, val category: String, val hasAudio: Boolean, val shared: Boolean = false, val canShare: Boolean = false, val unknownShare: Boolean = false)
+data class Fav(val id: String, val title: String, val artist: String, val category: String, val hasAudio: Boolean, val shared: Boolean = false, val canShare: Boolean = false, val unknownShare: Boolean = false, val art: String = "")
 class ApiError(val msg: String, val upgrade: Boolean = false, val login: Boolean = false) : IOException(msg)
 
 /** Encrypts the saved login token with a key that lives in the Android Keystore (the key can't be read out of the phone). */
@@ -424,7 +424,7 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         http.newCall(Request.Builder().url("$base/favourites").build()).execute().use { r ->
             if (!r.isSuccessful) throw detail(r)
             val a = JSONObject(r.body!!.string()).optJSONArray("favourites") ?: return@use emptyList<Fav>()
-            (0 until a.length()).map { val o = a.getJSONObject(it); Fav(o.optString("id"), o.optString("title"), o.optString("artist"), o.optString("category"), o.optBoolean("has_audio"), o.optBoolean("shared"), o.optBoolean("has_audio") && o.optString("kind") != "recording" && !o.optBoolean("linked")) }
+            (0 until a.length()).map { val o = a.getJSONObject(it); Fav(o.optString("id"), o.optString("title"), o.optString("artist"), o.optString("category"), o.optBoolean("has_audio"), o.optBoolean("shared"), o.optBoolean("has_audio") && o.optString("kind") != "recording" && !o.optBoolean("linked"), art = o.optString("art_url")) }
         }
     }
 

@@ -44,6 +44,8 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
     var confirmDelete by remember { mutableStateOf(false) }
     var favs by remember { mutableStateOf<List<Fav>?>(null) }
 
+    val artById = remember { mutableStateMapOf<String, String>() }
+    LaunchedEffect(Unit) { try { if (favs == null) favs = api.favourites(); favs!!.forEach { artById[it.id] = it.art } } catch (_: Exception) {} }
     LaunchedEffect(Unit) {
         try {
             val (l, s) = api.playlists()
@@ -65,7 +67,7 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
     Column(Modifier.fillMaxSize().graphicsLayer { rotationZ = jig.value; translationX = jig.value * 4f }.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenTop("Playlists", onBack)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillChip(if (q.isBlank()) "Search" else "Search: $q", { searching = true }, selected = q.isNotBlank(), icon = listOf(IconOp("M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-5-5", stroke = Cal.text, sw = 2f)))
+            PillChip(if (q.isBlank()) "Search" else "Search: $q", { searching = true }, selected = q.isNotBlank(), icon = listOf(IconOp("M10.5 4a6.5 6.5 0 100 13 6.5 6.5 0 000-13z", stroke = Cal.text, sw = 2f), IconOp("M15.5 15.5L21 21", stroke = Cal.text, sw = 2.2f)))
         }
         msg?.let { Text(it, color = Cal.bad) }
         SearchChip(q, "songs in this playlist") { q = "" }
@@ -73,7 +75,7 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
         if (loaded && cur != null) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 lists.forEachIndexed { i, l ->
-                    NavBtn(onClick = { sel = i; dirty++ }, modifier = Modifier.height(34.dp), padH = 12.dp, active = if (i == sel) Cal.steel else null) { c -> Text("${l.name.ifBlank { "Playlist" }} (${l.items.size})", color = c, fontSize = 12.sp) }
+                    NavBtn(onClick = { sel = i; dirty++ }, modifier = Modifier.height(40.dp), padH = 14.dp, active = if (i == sel) Cal.steel else null) { c -> Text("${l.name.ifBlank { "Playlist" }} (${l.items.size})", color = c, fontSize = 12.sp) }
                 }
                 NavBtn(onClick = { lists.add(PList("Playlist ${lists.size + 1}", emptyList())); sel = lists.size - 1; dirty++ }, modifier = Modifier.height(34.dp), padH = 12.dp) { c -> Text("+ New", color = c, fontSize = 12.sp) }
             }
@@ -116,7 +118,8 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
                 if (q.isNotBlank() && !searchHit(q, it.title, it.artist)) return@forEachIndexed
                 Panel(Modifier.fillMaxWidth().clickable(enabled = tmp == null) { onPlay(cur.items, i) }, pad = 10.dp, space = 2.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("${i + 1}", color = Cal.muted, modifier = Modifier.width(24.dp))
+                        Text("${i + 1}", color = Cal.muted, modifier = Modifier.width(22.dp))
+                        ArtThumb(api, artById[it.id] ?: "", 48.dp)
                         Column(Modifier.weight(1f)) {
                             Text(it.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
                             if (it.artist.isNotBlank()) Text(it.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1)

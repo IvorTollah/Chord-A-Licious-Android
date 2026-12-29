@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -25,6 +26,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -85,44 +87,100 @@ fun ListenButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** An old-fashioned reel-to-reel tape machine. The reels turn while [running]. With [onClick] it is a button, with [label] beneath it. */
+/** An old-fashioned reel-to-reel tape recorder (wood sides, big silver reels, VU meters). The reels turn while [running]. With [onClick] it is a button, with [label] beneath it. */
 @Composable
 fun ReelMachine(running: Boolean, label: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, enabled: Boolean = true, width: Dp = 240.dp) {
     val t = rememberInfiniteTransition(label = "reel")
-    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "spin")
+    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "spin")
     val angle = if (running) spin else 0f
-    val body = Color(0xFF6B4A3A); val face = Color(0xFFE9DFD0); val metal = Color(0xFFB9B2A7); val ink = Color(0xFF2B1D12); val tape = Color(0xFF8A5A3C)
-    Column(modifier.alpha(if (enabled) 1f else 0.5f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Canvas(Modifier.width(width).height(width * 0.68f).then(if (onClick != null && enabled) Modifier.clickable { onClick() } else Modifier)) {
+    val wood = Color(0xFF7B4A2D); val woodD = Color(0xFF5A3420); val deck = Color(0xFF3B3F45); val deckL = Color(0xFF4A4F57)
+    val silver = Color(0xFFD9DDE2); val silverD = Color(0xFF9AA1AA); val ink = Color(0xFF1B1D20)
+    Column(modifier.alpha(if (enabled) 1f else 0.5f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Canvas(Modifier.width(width).height(width * 0.96f).then(if (onClick != null && enabled) Modifier.clickable { onClick() } else Modifier)) {
             val w = size.width; val h = size.height
-            drawRoundRect(Color(0x22000000), Offset(6f, 10f), Size(w - 8f, h - 8f), CornerRadius(w * 0.08f))
-            drawRoundRect(body, Offset(0f, 0f), Size(w - 8f, h - 8f), CornerRadius(w * 0.08f))
-            drawRoundRect(face, Offset(w * 0.04f, h * 0.05f), Size(w * 0.92f - 8f, h * 0.62f), CornerRadius(w * 0.05f))
-            val r = h * 0.25f; val cy = h * 0.34f
-            val cxs = listOf(w * 0.27f, w * 0.69f)
-            // the tape: from the left reel, down to the heads, up to the right reel
-            val hx = w * 0.48f; val hy = h * 0.58f
-            drawLine(tape, Offset(cxs[0] - r * 0.9f, cy + r * 0.45f), Offset(hx - w * 0.07f, hy), 3f)
-            drawLine(tape, Offset(hx + w * 0.07f, hy), Offset(cxs[1] + r * 0.9f, cy + r * 0.45f), 3f)
-            drawLine(tape, Offset(hx - w * 0.07f, hy), Offset(hx + w * 0.07f, hy), 3f)
+            drawRoundRect(Color(0x26000000), Offset(5f, 9f), Size(w - 6f, h - 8f), CornerRadius(w * 0.03f))
+            drawRoundRect(wood, Offset(0f, 0f), Size(w, h - 8f), CornerRadius(w * 0.03f))                           // wooden end cheeks
+            drawRect(woodD, Offset(w * 0.055f, 0f), Size(w * 0.012f, h - 8f))
+            drawRect(woodD, Offset(w * 0.933f, 0f), Size(w * 0.012f, h - 8f))
+            drawRoundRect(deck, Offset(w * 0.067f, h * 0.03f), Size(w * 0.866f, h * 0.93f), CornerRadius(w * 0.02f))   // the metal face
+            drawRoundRect(deckL, Offset(w * 0.067f, h * 0.03f), Size(w * 0.866f, h * 0.1f), CornerRadius(w * 0.02f))
+            val r = w * 0.215f; val cy = h * 0.30f; val cxs = listOf(w * 0.29f, w * 0.71f)
+            // tape path: left reel, down to the head block, up to the right reel
+            val hy = h * 0.60f
+            drawLine(Color(0xFF8A5A3C), Offset(cxs[0] - r * 0.96f, cy + r * 0.2f), Offset(cxs[0] - r * 0.96f, hy), 3f)
+            drawLine(Color(0xFF8A5A3C), Offset(cxs[0] - r * 0.96f, hy), Offset(w * 0.42f, hy), 3f)
+            drawLine(Color(0xFF8A5A3C), Offset(w * 0.58f, hy), Offset(cxs[1] + r * 0.96f, hy), 3f)
+            drawLine(Color(0xFF8A5A3C), Offset(cxs[1] + r * 0.96f, hy), Offset(cxs[1] + r * 0.96f, cy + r * 0.2f), 3f)
             cxs.forEachIndexed { i, cx ->
-                drawCircle(tape, r * (if (i == 0) 0.98f else 0.8f), Offset(cx, cy))                     // the pack of tape
-                drawCircle(metal, r * 0.55f, Offset(cx, cy))
-                rotate(if (i == 0) angle else angle * 1.15f, Offset(cx, cy)) {
-                    for (k in 0 until 3) {
-                        val a = Math.toRadians(k * 120.0 + 90.0)
-                        drawLine(ink, Offset(cx, cy), Offset(cx + (Math.cos(a) * r * 0.5).toFloat(), cy - (Math.sin(a) * r * 0.5).toFloat()), 7f, StrokeCap.Round)
+                drawCircle(Color(0xFF8A5A3C), r * (if (i == 0) 0.95f else 0.7f), Offset(cx, cy))                  // the pack of tape: full on the left, nearly empty on the right
+                drawCircle(silverD, r, Offset(cx, cy), style = Stroke(r * 0.07f))                                  // the metal flange
+                rotate(if (i == 0) angle else angle * 1.2f, Offset(cx, cy)) {
+                    for (k in 0 until 3) {                                                                         // three-spoke silver reel with cut-outs
+                        val a0 = k * 120f
+                        rotate(a0, Offset(cx, cy)) { drawArc(silver, -50f, 100f, true, Offset(cx - r * 0.98f, cy - r * 0.98f), Size(r * 1.96f, r * 1.96f), alpha = 0.95f) }
                     }
+                    drawCircle(deck, r * 0.5f, Offset(cx, cy), alpha = 0.0f)
                 }
-                drawCircle(Cal.steel, r * 0.14f, Offset(cx, cy))
+                drawCircle(silver, r * 0.30f, Offset(cx, cy)); drawCircle(silverD, r * 0.30f, Offset(cx, cy), style = Stroke(3f))
+                drawCircle(ink, r * 0.09f, Offset(cx, cy))
             }
-            drawRoundRect(ink, Offset(hx - w * 0.045f, hy - 3f), Size(w * 0.09f, h * 0.07f), CornerRadius(4f))
-            // knobs and a little level light
-            for (k in 0 until 3) drawCircle(metal, h * 0.055f, Offset(w * (0.2f + 0.14f * k), h * 0.84f))
-            drawCircle(if (running) Color(0xFFFF5A4D) else Color(0xFF8D6E63), h * 0.04f, Offset(w * 0.78f, h * 0.84f))
-            drawRoundRect(Cal.steel, Offset(w * 0.84f - 8f, h * 0.78f), Size(w * 0.09f, h * 0.12f), CornerRadius(8f))
+            drawRoundRect(ink, Offset(w * 0.42f, hy - h * 0.035f), Size(w * 0.16f, h * 0.07f), CornerRadius(5f))   // head block
+            // lower panel: two VU meters and knobs
+            val py = h * 0.70f
+            for (k in 0..1) {
+                val mx = w * (0.15f + 0.37f * k)
+                drawRoundRect(Color(0xFFF1E7C8), Offset(mx, py), Size(w * 0.30f, h * 0.15f), CornerRadius(6f))
+                drawArc(ink, 200f, 140f, false, Offset(mx + w * 0.04f, py + h * 0.04f), Size(w * 0.22f, h * 0.2f), style = Stroke(2f))
+                val na = Math.toRadians((if (running) 235.0 + 40 * Math.abs(Math.sin((angle * 0.05 + k * 2.0)))  else 215.0))
+                drawLine(Color(0xFFC62828), Offset(mx + w * 0.15f, py + h * 0.13f), Offset(mx + w * 0.15f + (Math.cos(na) * w * 0.1).toFloat(), py + h * 0.13f + (Math.sin(na) * h * 0.11).toFloat()), 3f)
+            }
+            for (k in 0 until 5) drawCircle(silver, h * 0.04f, Offset(w * (0.17f + 0.165f * k), h * 0.91f))
+            drawCircle(if (running) Color(0xFFFF5252) else Color(0xFF7A3B3B), h * 0.025f, Offset(w * 0.86f, h * 0.91f))
         }
-        Text(label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
+        if (label.isNotEmpty()) Text(label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
+    }
+}
+
+/** A stylised picture of a person sitting on a chair with an acoustic guitar, singing into a microphone on a stand. */
+@Composable
+fun PlayerArt(modifier: Modifier = Modifier, height: Dp = 230.dp) {
+    Canvas(modifier.height(height).width(height * 1.1f)) {
+        val w = size.width; val h = size.height
+        val skin = Color(0xFFF2C29B); val shirt = Color(0xFF42A5F5); val jeans = Color(0xFF37474F); val wood = Color(0xFFD9904F); val dark = Color(0xFF7A4A24); val hair = Color(0xFF4E342E)
+        drawCircle(Cal.steel.copy(alpha = 0.10f), h * 0.46f, Offset(w * 0.45f, h * 0.52f))
+        // chair
+        drawRoundRect(dark, Offset(w * 0.20f, h * 0.62f), Size(w * 0.34f, h * 0.05f), CornerRadius(6f))
+        drawLine(dark, Offset(w * 0.22f, h * 0.66f), Offset(w * 0.22f, h * 0.97f), 8f, StrokeCap.Round)
+        drawLine(dark, Offset(w * 0.52f, h * 0.66f), Offset(w * 0.52f, h * 0.97f), 8f, StrokeCap.Round)
+        drawLine(dark, Offset(w * 0.20f, h * 0.62f), Offset(w * 0.18f, h * 0.30f), 8f, StrokeCap.Round)
+        // legs
+        drawRoundRect(jeans, Offset(w * 0.25f, h * 0.55f), Size(w * 0.36f, h * 0.09f), CornerRadius(14f))
+        drawRoundRect(jeans, Offset(w * 0.55f, h * 0.55f), Size(w * 0.09f, h * 0.40f), CornerRadius(14f))
+        drawRoundRect(Color(0xFF263238), Offset(w * 0.52f, h * 0.92f), Size(w * 0.17f, h * 0.05f), CornerRadius(10f))
+        // body, head
+        drawRoundRect(shirt, Offset(w * 0.24f, h * 0.28f), Size(w * 0.24f, h * 0.32f), CornerRadius(26f))
+        drawCircle(skin, h * 0.075f, Offset(w * 0.38f, h * 0.20f))
+        drawArc(hair, 180f, 180f, true, Offset(w * 0.38f - h * 0.08f, h * 0.20f - h * 0.085f), Size(h * 0.16f, h * 0.14f))
+        // guitar across the lap
+        rotate(-28f, Offset(w * 0.45f, h * 0.55f)) {
+            drawRoundRect(dark, Offset(w * 0.40f, h * 0.51f), Size(w * 0.55f, h * 0.035f), CornerRadius(6f))
+            drawCircle(dark, h * 0.125f, Offset(w * 0.40f, h * 0.55f)); drawCircle(wood, h * 0.115f, Offset(w * 0.40f, h * 0.55f))
+            drawCircle(dark, h * 0.095f, Offset(w * 0.28f, h * 0.55f)); drawCircle(wood, h * 0.085f, Offset(w * 0.28f, h * 0.55f))
+            drawCircle(Color(0xFF2B1D12), h * 0.04f, Offset(w * 0.37f, h * 0.55f))
+            drawRoundRect(dark, Offset(w * 0.93f, h * 0.495f), Size(w * 0.07f, h * 0.065f), CornerRadius(6f))
+        }
+        // arm
+        drawLine(shirt, Offset(w * 0.34f, h * 0.36f), Offset(w * 0.44f, h * 0.55f), 26f, StrokeCap.Round)
+        drawCircle(skin, 13f, Offset(w * 0.45f, h * 0.56f))
+        // microphone on a stand
+        drawLine(Color(0xFF455A64), Offset(w * 0.86f, h * 0.97f), Offset(w * 0.86f, h * 0.24f), 6f, StrokeCap.Round)
+        drawLine(Color(0xFF455A64), Offset(w * 0.78f, h * 0.97f), Offset(w * 0.94f, h * 0.97f), 8f, StrokeCap.Round)
+        drawLine(Color(0xFF455A64), Offset(w * 0.86f, h * 0.24f), Offset(w * 0.68f, h * 0.20f), 6f, StrokeCap.Round)
+        drawCircle(Color(0xFF263238), h * 0.045f, Offset(w * 0.665f, h * 0.20f))
+        drawCircle(Color(0xFF90A4AE), h * 0.045f, Offset(w * 0.665f, h * 0.20f), style = Stroke(3f))
+        // little notes
+        drawCircle(Color(0xFFE53935), 9f, Offset(w * 0.58f, h * 0.09f)); drawLine(Color(0xFFE53935), Offset(w * 0.58f + 8f, h * 0.09f), Offset(w * 0.58f + 8f, h * 0.02f), 4f, StrokeCap.Round)
+        drawCircle(Color(0xFF43A047), 8f, Offset(w * 0.73f, h * 0.05f)); drawLine(Color(0xFF43A047), Offset(w * 0.73f + 7f, h * 0.05f), Offset(w * 0.73f + 7f, h * -0.02f + 8f), 4f, StrokeCap.Round)
     }
 }
 
@@ -147,22 +205,23 @@ fun GuitarArt(modifier: Modifier = Modifier, height: Dp = 170.dp) {
     }
 }
 
-/** The Daylight logo mark (provisional): a rounded accent tile with a guitar pick holding a note. */
+/** The logo: a cherry pie with a lattice top, in a warm tile. (Provisional: option A, until the final pie is chosen.) */
 @Composable
 fun LogoMark(size: Dp = 88.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
-        val w = this.size.width
-        drawRoundRect(Cal.steel, Offset.Zero, Size(w, w), CornerRadius(w * 0.30f))
-        val pick = androidx.compose.ui.graphics.Path().apply {
-            moveTo(w * 0.50f, w * 0.80f)
-            cubicTo(w * 0.12f, w * 0.52f, w * 0.18f, w * 0.20f, w * 0.50f, w * 0.20f)
-            cubicTo(w * 0.82f, w * 0.20f, w * 0.88f, w * 0.52f, w * 0.50f, w * 0.80f)
-            close()
-        }
-        drawPath(pick, Color.White)
-        drawCircle(Cal.steel, w * 0.07f, Offset(w * 0.45f, w * 0.52f))
-        drawLine(Cal.steel, Offset(w * 0.515f, w * 0.52f), Offset(w * 0.515f, w * 0.30f), w * 0.04f, StrokeCap.Round)
-        drawLine(Cal.steel, Offset(w * 0.515f, w * 0.30f), Offset(w * 0.61f, w * 0.36f), w * 0.04f, StrokeCap.Round)
+        val u = this.size.width / 120f
+        fun o(x: Float, y: Float) = Offset(x * u, y * u)
+        drawRoundRect(Color(0xFFFFF3E0), Offset.Zero, Size(120f * u, 120f * u), CornerRadius(36f * u))
+        drawOval(Color(0xFFC77B30), o(20f, 74f), Size(80f * u, 20f * u))
+        val crust = androidx.compose.ui.graphics.Path().apply { moveTo(20f * u, 70f * u); lineTo(100f * u, 70f * u); lineTo(94f * u, 88f * u); quadraticBezierTo(60f * u, 100f * u, 26f * u, 88f * u); close() }
+        drawPath(crust, Color(0xFFE0A04F))
+        drawOval(Color(0xFFF2B866), o(18f, 46f), Size(84f * u, 44f * u))
+        drawOval(Color(0xFFB3262E), o(26f, 50f), Size(68f * u, 32f * u))
+        for ((a, b, c, d) in listOf(listOf(34f, 60f, 86f, 72f), listOf(46f, 54f, 86f, 72f), listOf(34f, 72f, 86f, 60f), listOf(46f, 78f, 86f, 60f)))
+            drawLine(Color(0xFFF2B866), o(a, b), o(c, d), 5f * u, StrokeCap.Round)
+        drawCircle(Color(0xFFD32F2F), 8f * u, o(60f, 64f))
+        drawCircle(Color.White.copy(alpha = 0.6f), 2.2f * u, o(57f, 61f))
+        drawLine(Color(0xFF388E3C), o(60f, 57f), o(72f, 38f), 4f * u, StrokeCap.Round)
     }
 }
 
@@ -195,8 +254,22 @@ fun HeroBanner(title: String, subtitle: String, modifier: Modifier = Modifier) {
 @Composable
 fun IconTile(label: String, tint: Color, ops: List<IconOp>, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.clip(RoundedCornerShape(24.dp)).background(tint.copy(alpha = 0.16f)).clickable { onClick() }.padding(vertical = 14.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
         Box(Modifier.size(52.dp).clip(CircleShape).background(tint), Alignment.Center) { SvgIcon(ops, 24f, 24f, 28.dp) }
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Cal.text, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+private val artCache = HashMap<String, android.graphics.Bitmap>()
+
+/** A small square album picture. Loads once and is kept; a music-note tile shows while it loads or if there is none. */
+@Composable
+fun ArtThumb(api: Api, url: String, size: Dp = 48.dp, modifier: Modifier = Modifier) {
+    var bmp by androidx.compose.runtime.remember(url) { androidx.compose.runtime.mutableStateOf<android.graphics.Bitmap?>(artCache[url]) }
+    androidx.compose.runtime.LaunchedEffect(url) { if (url.isNotBlank() && bmp == null) { val b = api.loadArt(url); if (b != null) { artCache[url] = b; bmp = b } } }
+    Box(modifier.size(size).clip(RoundedCornerShape(size / 4)).background(Cal.cardActive), Alignment.Center) {
+        val b = bmp
+        if (b != null) androidx.compose.foundation.Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        else SvgIcon(listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = Cal.muted, sw = 1.8f)), 24f, 24f, size / 2)
     }
 }

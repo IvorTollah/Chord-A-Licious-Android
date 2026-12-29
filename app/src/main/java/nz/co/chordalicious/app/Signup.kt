@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
@@ -27,6 +28,8 @@ fun SignupScreen(api: Api, onBack: () -> Unit) {
     var agree by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf("") }
+    androidx.activity.compose.BackHandler { onBack() }
     fun open(path: String) = ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SERVER + path)))
     val W = androidx.compose.ui.graphics.Color.White
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
@@ -39,9 +42,9 @@ fun SignupScreen(api: Api, onBack: () -> Unit) {
                 Button(modifier = Modifier.fillMaxWidth().height(56.dp), onClick = onBack) { Text("Log in", fontSize = 18.sp) }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    IconTile("Analyse any song", Color(0xFFE53935), listOf(IconOp("M8 5v14l11-7z", fill = W)), {}, Modifier.weight(1f))
-                    IconTile("Edit chords", Color(0xFF1E88E5), listOf(IconOp("M4 20h4L19 9l-4-4L4 16z", stroke = W, sw = 2f)), {}, Modifier.weight(1f))
-                    IconTile("Busker mode", Color(0xFF43A047), listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = W, sw = 2f)), {}, Modifier.weight(1f))
+                    IconTile("Analyse any song", Color(0xFFE53935), listOf(IconOp("M8 5v14l11-7z", fill = W)), { info = "analyse" }, Modifier.weight(1f).height(116.dp))
+                    IconTile("Edit chords", Color(0xFF1E88E5), listOf(IconOp("M4 20h4L19 9l-4-4L4 16z", stroke = W, sw = 2f)), { info = "edit" }, Modifier.weight(1f).height(116.dp))
+                    IconTile("Busker mode", Color(0xFF43A047), listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = W, sw = 2f)), { info = "busker" }, Modifier.weight(1f).height(116.dp))
                 }
                 EmailField(email, { email = it }, newAccount = true, modifier = Modifier.fillMaxWidth())
                 PasswordField(pw, { pw = it }, "Password (8 or more)", newAccount = true, modifier = Modifier.fillMaxWidth())
@@ -59,6 +62,25 @@ fun SignupScreen(api: Api, onBack: () -> Unit) {
                     scope.launch { try { api.signup(email.trim(), pw); sent = true } catch (e: ApiError) { err = e.msg } catch (e: Exception) { err = "Couldn't reach the server." }; busy = false }
                 }) { Text(if (busy) "Creating…" else "Create my account", fontSize = 18.sp) }
                 TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("I already have an account") }
+            }
+        }
+    }
+    when (info) {
+        "analyse" -> FeatureDialog("Analyse any song", Color(0xFFE53935), listOf(IconOp("M8 5v14l11-7z", fill = W)),
+            "Play a song from your music app, or let the app listen. The chords appear as it plays, bar by bar.", { info = "" }) {
+            ReelMachine(true, "", width = 150.dp)
+        }
+        "edit" -> FeatureDialog("Edit chords", Color(0xFF1E88E5), listOf(IconOp("M4 20h4L19 9l-4-4L4 16z", stroke = W, sw = 2f)),
+            "Press and hold a chord to change it, pick another fingering, add chords or look closer at a doubtful bar.", { info = "" }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((n, c) in listOf("Change chord" to Color(0xFFEDE7F6), "Fingering" to Color(0xFFE3F2FD), "Add chords" to Color(0xFFDDF3E4)))
+                    Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(c).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Text(n, fontWeight = FontWeight.SemiBold, color = Cal.text) }
+            }
+        }
+        "busker" -> FeatureDialog("Busker mode", Color(0xFF43A047), listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = W, sw = 2f)),
+            "Big chords and a slim control bar, for playing along on a stool or on stage. The screen stays on.", { info = "" }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (c in listOf("A", "D", "E", "Bm")) Box(Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(Cal.cardActive), Alignment.Center) { Text(c, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text) }
             }
         }
     }

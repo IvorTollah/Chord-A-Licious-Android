@@ -10,7 +10,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +56,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
     var title by remember { mutableStateOf("") }; var artist by remember { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }
     var needTracks by remember { mutableStateOf(false) }
+    var stepInfo by remember { mutableStateOf("") }
     var balance by remember { mutableIntStateOf(-1) }
     var heardS by remember { mutableIntStateOf(0) }; var level by remember { mutableFloatStateOf(0f) }
     var silentS by remember { mutableIntStateOf(0) }; var playerNote by remember { mutableStateOf("") }
@@ -175,6 +179,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                     }
                 }
     }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenTop("Direct audio", { if (phase == "idle") onBack() else { teardown(); phase = "idle" } })
         if (phase == "idle") {
@@ -187,7 +192,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                     // How it works, in pictures: the music app plays, Chord-A-Licious listens, chords appear
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
                         for ((i, st) in listOf(Triple("Play", Color(0xFFE53935), "M8 5v14l11-7z"), Triple("Listen", Color(0xFF1E88E5), "M3 10v4h4l5 4V6L7 10zM15 9a4 4 0 010 6M17.5 6.5a8 8 0 010 11"), Triple("Chords", Color(0xFF43A047), "M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z")).withIndex()) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { stepInfo = st.first }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Box(Modifier.size(64.dp).clip(CircleShape).background(st.second), Alignment.Center) { SvgIcon(listOf(IconOp(st.third, fill = if (i == 0) Color.White else null, stroke = if (i == 0) null else Color.White, sw = 2f)), 24f, 24f, 34.dp) }
                                 Text(st.first, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
                             }
@@ -195,14 +200,21 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                         }
                     }
                     var named by remember { mutableStateOf(false) }
-                    if (!named) TextButton(onClick = { named = true }, contentPadding = PaddingValues(0.dp)) { Text("Add the song's name (optional)", fontSize = 13.sp) }
+                    if (!named) Row(Modifier.fillMaxWidth().height(72.dp).shadow(3.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(Color(0xFFF6F1E4)).clickable { named = true }, verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(14.dp).fillMaxHeight().background(Color(0xFFE53935))); Box(Modifier.width(8.dp).fillMaxHeight().background(Color(0xFFFB8C00))); Box(Modifier.width(8.dp).fillMaxHeight().background(Color(0xFFFDD835)))
+                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                            Text("A", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF3E2723))
+                            Text("Add the song name", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3E2723), fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive)
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF8D6E63)))
+                        }
+                        Box(Modifier.padding(end = 12.dp).size(40.dp).clip(CircleShape).background(Color(0xFF3E2723)), Alignment.Center) { SvgIcon(listOf(IconOp("M4 20h4L19 9l-4-4L4 16z", stroke = Color.White, sw = 2f)), 24f, 24f, 22.dp) }
+                    }
                     else {
                         OutlinedTextField(title, { title = it }, label = { Text("Song title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(artist, { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                 }
-                                if (isVideo) Text("Please stay in Chord-A-Licious while the song plays: leaving the app is likely to stop playback.", fontSize = 13.sp, color = Color(0xFFB45309))
-                Text("1 track (18c APRA AMCOS licence fee)" + (if (balance >= 0) " \u00B7 you have $balance" else ""), fontSize = 13.sp, color = Cal.muted)
+                                Text("1 track (18c APRA AMCOS licence fee)" + (if (balance >= 0) " \u00B7 you have $balance" else ""), fontSize = 13.sp, color = Cal.muted)
                 if (balance in 0..9) BuyTracksButton(api, Modifier.fillMaxWidth(), "Running low? Buy more tracks")
             }
             err?.let { Text(it, color = Cal.bad) }
@@ -230,11 +242,19 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
             val gridScroll = androidx.compose.foundation.rememberScrollState()
             LaunchedEffect(chords.size) { if (gridScroll.maxValue - gridScroll.value < 300) gridScroll.animateScrollTo(gridScroll.maxValue) }   // follow the newest chords unless the person has scrolled up
             Panel(Modifier.fillMaxWidth().heightIn(min = 160.dp, max = if (phase == "live") 300.dp else 560.dp).verticalScroll(gridScroll)) {
-                chords.chunked(4).forEach { row ->
+                chords.chunked(4).forEachIndexed { ri, row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { c -> Text(c, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+                        row.forEachIndexed { ci, c ->
+                            val n = ri * 4 + ci + 1; val last = n == chords.size && phase == "live"
+                            Box(Modifier.weight(1f).height(62.dp).clip(RoundedCornerShape(16.dp)).background(if ((ri / 2) % 2 == 0) Cal.card else Cal.cardActive)
+                                .border(if (last) 2.dp else 1.dp, if (last) Cal.steel else Cal.border, RoundedCornerShape(16.dp)), Alignment.Center) {
+                                Text("$n", fontSize = 10.sp, color = Cal.muted, modifier = Modifier.align(Alignment.TopStart).padding(start = 7.dp, top = 4.dp))
+                                FitText(c, 22f, Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp))
+                            }
+                        }
                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
+                    Spacer(Modifier.height(6.dp))
                 }
                 if (chords.isEmpty()) Text("The chord grid fills in here as the song plays.", color = Cal.muted, fontSize = 14.sp)
             }
@@ -258,14 +278,31 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                     if (video.isBlank()) AppButtons()
                     if (!audible[0] && silentS > 80) Text(if (video.isNotBlank()) "The song did not start playing here. Try Back and another version of the song." else if (silentS > 300) BLOCKED_MSG else "Still waiting for sound. Press play in the other app.", color = Color(0xFFFFB020), fontSize = 14.sp)
                     Text("This does not use the microphone. It listens to the audio the phone is playing.", fontSize = 12.sp, color = Cal.muted)
-                    if (video.isNotBlank()) Text("Stay in Chord-A-Licious while the song plays: if you switch to another app, playback is likely to stop and the analysis will stop with it.", fontSize = 12.sp, color = Color(0xFFFFB020))
                 }
                 if (bpm > 0) Text("$keyName · ${bpm.toInt()} bpm", fontSize = 13.sp, color = Cal.muted)
             }
             if (phase != "live") GridBlock()
-            if (phase == "live") Button(onClick = { stopAndFinish() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Finish", fontSize = 17.sp) }
-            OutlinedButton(onClick = { teardown(); phase = "idle" }, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+            Spacer(Modifier.height(96.dp))
         }
+    }
+    if (phase != "idle") Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(60.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(Cal.panel).clickable { teardown(); phase = "idle" }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFD32F2F)), Alignment.Center) { SvgIcon(listOf(IconOp("M6 6l12 12M18 6L6 18", stroke = Color.White, sw = 2.6f)), 24f, 24f, 24.dp) }
+            Text("Cancel", fontWeight = FontWeight.SemiBold, color = Cal.text, modifier = Modifier.padding(end = 14.dp))
+        }
+        if (phase == "live") Row(Modifier.height(60.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(Color(0xFF2E7D32)).clickable { stopAndFinish() }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), Alignment.Center) { SvgIcon(listOf(IconOp("M5 12.5l4.5 4.5L19 7", stroke = Color(0xFF2E7D32), sw = 3f)), 24f, 24f, 26.dp) }
+            Text("Finish", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 17.sp, modifier = Modifier.padding(end = 16.dp))
+        }
+    }
+    val W = Color.White
+    when (stepInfo) {
+        "Play" -> FeatureDialog("Play", Color(0xFFE53935), listOf(IconOp("M8 5v14l11-7z", fill = W)), "Press play in your music app (YouTube, YouTube Music or any player). The song plays out loud as normal.", { stepInfo = "" })
+        "Listen" -> FeatureDialog("Listen", Color(0xFF1E88E5), listOf(IconOp("M3 10v4h4l5 4V6L7 10zM15 9a4 4 0 010 6M17.5 6.5a8 8 0 010 11", stroke = W, sw = 2f)), "Chord-A-Licious hears the sound the phone is playing, straight from the player. No microphone, so no room noise.", { stepInfo = "" }) { ReelMachine(true, "", width = 130.dp) }
+        "Chords" -> FeatureDialog("Chords", Color(0xFF43A047), listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = W, sw = 2f)), "The chords appear in the grid as the song plays. Tap Finish at the end for the full, polished set.", { stepInfo = "" }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (c in listOf("A", "D", "E", "Bm")) Box(Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).background(Cal.cardActive), Alignment.Center) { Text(c, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text) } }
+        }
+    }
     }
 }
 

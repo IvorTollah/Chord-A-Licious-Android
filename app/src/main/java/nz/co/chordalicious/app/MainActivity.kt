@@ -215,7 +215,7 @@ fun LoginScreen(api: Api, onAbout: () -> Unit, onSignup: () -> Unit = {}, onDone
     var err by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
     val W = Color.White
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
-        HeroBanner("Chord-A-Licious", "Chords for the music you love")
+        HeroBanner("Chord-A-Licious", "Play what you love, love what you play")
         Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             EmailField(email, { email = it }, newAccount = false, modifier = Modifier.fillMaxWidth())
             PasswordField(pw, { pw = it }, "Password", newAccount = false, modifier = Modifier.fillMaxWidth())
@@ -226,9 +226,9 @@ fun LoginScreen(api: Api, onAbout: () -> Unit, onSignup: () -> Unit = {}, onDone
             }) { Text(if (busy) "Logging in…" else "Log in", fontSize = 18.sp) }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IconTile("Free account", Color(0xFF2E9E5B), listOf(IconOp("M12 5v14M5 12h14", stroke = W, sw = 2.6f)), onSignup, Modifier.weight(1f))
-                IconTile("Forgot password", Color(0xFF1E88E5), listOf(IconOp("M7 11V8a5 5 0 0110 0v3M6 11h12v9H6z", stroke = W, sw = 2f)), { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/forgot"))) }, Modifier.weight(1f))
-                IconTile("About", Color(0xFFF57C00), listOf(IconOp("M12 11v6M12 7.5v.5M3 12a9 9 0 1018 0 9 9 0 00-18 0z", stroke = W, sw = 2.2f)), onAbout, Modifier.weight(1f))
+                IconTile("Free account", Color(0xFF2E9E5B), listOf(IconOp("M12 5v14M5 12h14", stroke = W, sw = 2.6f)), onSignup, Modifier.weight(1f).height(116.dp))
+                IconTile("Forgot password", Color(0xFF1E88E5), listOf(IconOp("M7 11V8a5 5 0 0110 0v3M6 11h12v9H6z", stroke = W, sw = 2f)), { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/forgot"))) }, Modifier.weight(1f).height(116.dp))
+                IconTile("About", Color(0xFFF57C00), listOf(IconOp("M12 11v6M12 7.5v.5M3 12a9 9 0 1018 0 9 9 0 00-18 0z", stroke = W, sw = 2.2f)), onAbout, Modifier.weight(1f).height(116.dp))
             }
         }
     }
@@ -422,11 +422,20 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 else -> Pill("FREE", Cal.muted, Modifier.width(72.dp)) { plans = true }
             }
         }
-        if (account) AccountDialog(api, me) { account = false }
+        if (account) AccountDialog(api, me, onLogout = { account = false; onLogout() }) { account = false }
         if (showLink) AlertDialog(onDismissRequest = { showLink = false }, containerColor = Cal.panel,
             title = { Text("Open a song from a link") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Paste your link here, previously analysed song chords will appear automatically.\n\nIf not then this app will play the song and analyse the audio feed directly, no microphone involved.\n\nEach pasted link will cost you one APRA AMCOS license fee (~18c NZ), you can buy a license track pack in this app.\n\nOr upload an audio file from your own library for free.", fontSize = 13.sp, color = Cal.muted)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                    for ((i, st) in listOf(Triple("Paste", Color(0xFF1E88E5), "M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"), Triple("Play", Color(0xFFE53935), "M8 5v14l11-7z"), Triple("Chords", Color(0xFF43A047), "M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z")).withIndex()) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(60.dp).clip(CircleShape).background(st.second), Alignment.Center) { SvgIcon(listOf(IconOp(st.third, fill = if (i == 1) Color.White else null, stroke = if (i == 1) null else Color.White, sw = 2f)), 24f, 24f, 32.dp) }
+                            Text(st.first, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
+                        }
+                        if (i < 2) Text("\u279C", fontSize = 20.sp, color = Cal.muted)
+                    }
+                }
+                Text("Already analysed? It opens free. If not, 1 track (18c APRA AMCOS licence fee).", fontSize = 13.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = linkText, onValueChange = { linkText = it }, singleLine = true, placeholder = { Text("https://youtu.be/…") }, modifier = Modifier.fillMaxWidth()) } },
             confirmButton = { TextButton(enabled = linkText.isNotBlank(), onClick = {
                 showLink = false; msg = null
@@ -461,10 +470,10 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     for (kind in 0..1) {
                         val tint = if (kind == 0) Cal.steel else Color(0xFF1B7F4B)
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(tint.copy(alpha = 0.12f))
+                        Column(Modifier.weight(1f).height(184.dp).clip(RoundedCornerShape(22.dp)).background(tint.copy(alpha = 0.12f))
                             .border(2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint, tint.copy(alpha = 0.35f))), RoundedCornerShape(22.dp))
                             .clickable { showAnalyse = false; if (kind == 0) showListen = true else showCapture = true }.padding(vertical = 20.dp, horizontal = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
                             Box(Modifier.height(56.dp), Alignment.Center) {
                                 if (kind == 0) GlowIcon(48.dp) { c, sz -> MicGlyph(c, sz) }
                                 else GlowOutline(listOf(IconOp("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", sw = 1.6f)), 24f, 24f, 48.dp)
@@ -486,7 +495,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     for (kind in 0..1) {
                         val tint = if (kind == 0) Cal.steel else Color(0xFFD32F2F)
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(tint.copy(alpha = 0.12f))
+                        Column(Modifier.weight(1f).height(184.dp).clip(RoundedCornerShape(22.dp)).background(tint.copy(alpha = 0.12f))
                             .border(2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint, tint.copy(alpha = 0.35f))), RoundedCornerShape(22.dp))
                             .clickable { showImport = false; if (kind == 0) pick.launch(arrayOf("audio/*", "video/*", "application/x-ms-wmv", "application/vnd.ms-asf")) else { linkText = ""; msg = null; showLink = true } }.padding(vertical = 20.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -564,7 +573,6 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 GoProButtons(api, { msg = it }, { onRefresh() })
             }
         }
-        TextButton(onClick = onLogout) { Text("Log out") }
     }
     Row(Modifier.align(Alignment.BottomCenter).padding(start = 36.dp, end = 36.dp, bottom = 18.dp).fillMaxWidth().height(68.dp).shadow(10.dp, RoundedCornerShape(34.dp)).clip(RoundedCornerShape(34.dp)).background(Cal.panel),
         horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
@@ -572,14 +580,14 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             SvgIcon(listOf(IconOp("M4 11l8-7 8 7v9h-5v-6H9v6H4z", stroke = Cal.text, sw = 2f)), 24f, 24f, 22.dp); Text("Home", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
         }
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !busy) { showFavs = true }, Alignment.Center) { GlowIcon(24.dp) { c, s -> HeartGlyph(c, s) } }
-        Box(Modifier.size(48.dp).clip(CircleShape).clickable { account = true }, Alignment.Center) { SvgIcon(listOf(IconOp("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2", stroke = Cal.text, sw = 2f)), 24f, 24f, 24.dp) }
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable { account = true }, Alignment.Center) { SvgIcon(listOf(IconOp("M19.4 13a7.5 7.5 0 000-2l2-1.5-2-3.4-2.3.9a7.6 7.6 0 00-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 00-1.7 1l-2.3-.9-2 3.4L6.6 11a7.5 7.5 0 000 2l-2 1.5 2 3.4 2.3-.9c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.3.9 2-3.4z", stroke = Cal.text, sw = 1.7f), IconOp("M12 9a3 3 0 100 6 3 3 0 000-6z", stroke = Cal.text, sw = 1.7f)), 24f, 24f, 26.dp) }
     }
     }
 }
 
 /** Plan, when it ends, and the APRA AMCOS tracks left, with a way to buy more. */
 @Composable
-fun AccountDialog(api: Api, shown: Me, onClose: () -> Unit) {
+fun AccountDialog(api: Api, shown: Me, onLogout: () -> Unit = {}, onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var me by remember { mutableStateOf(shown) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -609,6 +617,7 @@ fun AccountDialog(api: Api, shown: Me, onClose: () -> Unit) {
             }
             if (codeMsg.isNotEmpty()) Text(codeMsg, fontSize = 13.sp, color = if (codeMsg.startsWith("Code accepted")) Cal.good else Cal.bad, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/account"))) }, modifier = Modifier.fillMaxWidth()) { Text("Manage on the website") }
+            TextButton(onClick = onLogout) { Text("Log out", color = Cal.bad, fontWeight = FontWeight.SemiBold) }
             TextButton(onClick = onClose) { Text("Close") }
         }
     }

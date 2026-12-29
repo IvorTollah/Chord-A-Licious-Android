@@ -198,8 +198,14 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
         ScreenTop("Favourites", onBack)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillChip("Playlists", onPlaylists, icon = listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = Cal.text, sw = 1.8f)))
-            PillChip(if (q.isBlank()) "Search" else "Search: $q", { searching = true }, selected = q.isNotBlank(), icon = listOf(IconOp("M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-5-5", stroke = Cal.text, sw = 2f)))
-            PillChip("Sort: " + sortNames[sortBy], { sortBy = (sortBy + 1) % sortNames.size; prefs.edit().putInt("sort", sortBy).apply() }, icon = listOf(IconOp("M7 20V4M3.5 7.5L7 4l3.5 3.5M17 4v16M13.5 16.5L17 20l3.5-3.5", stroke = Cal.text, sw = 1.8f)))
+            PillChip(if (q.isBlank()) "Search" else "Search: $q", { searching = true }, selected = q.isNotBlank(), icon = listOf(IconOp("M10.5 4a6.5 6.5 0 100 13 6.5 6.5 0 000-13z", stroke = Cal.text, sw = 2f), IconOp("M15.5 15.5L21 21", stroke = Cal.text, sw = 2.2f)))
+            var sortMenu by remember { mutableStateOf(false) }
+            Box {
+                PillChip("Sort: " + sortNames[sortBy] + " ▾", { sortMenu = true }, icon = listOf(IconOp("M7 20V4M3.5 7.5L7 4l3.5 3.5M17 4v16M13.5 16.5L17 20l3.5-3.5", stroke = Cal.text, sw = 1.8f)))
+                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    sortNames.forEachIndexed { i, n -> DropdownMenuItem(text = { Text(n, fontWeight = if (i == sortBy) FontWeight.Bold else FontWeight.Normal) }, onClick = { sortBy = i; prefs.edit().putInt("sort", i).apply(); sortMenu = false }) }
+                }
+            }
         }
         msg?.let { Text(it, color = Cal.bad) }
         SearchChip(q, "songs") { q = "" }
@@ -246,6 +252,7 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
                                 Text(f.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Cal.text, maxLines = 1)
                                 if (f.artist.isNotBlank()) Text(f.artist, color = Cal.muted, fontSize = 13.sp, maxLines = 1)
                             }
+                            ArtThumb(api, f.art, 52.dp)
                         }
                     }
                 }

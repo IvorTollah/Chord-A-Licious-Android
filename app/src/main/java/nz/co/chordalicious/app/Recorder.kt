@@ -8,6 +8,10 @@ import android.media.MediaRecorder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -77,10 +81,7 @@ fun RecordScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, songMode:
     val clock = "%d:%02d".format(secs / 60, secs % 60)
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         ScreenTop(if (songMode) "Listen with Microphone" else "Record yourself", { if (state == "recording") { stopRecorder(false); state = "idle" }; stopPlayer(); onBack() })
-        if (!songMode) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GuitarArt(height = 190.dp)
-            ReelMachine(running = state == "recording" || playing || state == "working", label = "", width = 190.dp)
-        }
+        if (!songMode) PlayerArt(height = 220.dp)
         Text(when (state) { "recording" -> "Recording  $clock"; "recorded" -> "Recorded  $clock"; "working" -> if (songMode) "Working out the chords…" else "Listening to your playing…"; else -> "Ready" }, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cal.text)
         if (state == "recording") LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth(), color = Cal.good, trackColor = Cal.cardActive)
         if (state == "working") LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cal.steel, trackColor = Cal.cardActive)
@@ -93,11 +94,26 @@ fun RecordScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, songMode:
             "recording" -> if (songMode) ListenButton("Stop", { stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle" }, active = true)
                 else ReelMachine(true, "Stop", onClick = { stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle" }, width = 220.dp)
             "recorded" -> Panel(Modifier.fillMaxWidth()) {
-                ReelMachine(playing, if (playing) "Stop" else "Play back", Modifier.align(Alignment.CenterHorizontally), onClick = {
-                    if (playing) stopPlayer() else try {
-                        val mp = MediaPlayer(); mp.setDataSource(file.absolutePath); mp.prepare(); mp.setOnCompletionListener { playing = false }; mp.start(); player = mp; playing = true
-                    } catch (e: Exception) { msg = "Couldn't play that back." }
-                }, width = 200.dp)
+                val pt = androidx.compose.animation.core.rememberInfiniteTransition(label = "pb")
+                val ph by pt.animateFloat(0f, (2 * Math.PI).toFloat(), androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing)), label = "ph")
+                Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).background(Cal.steel.copy(alpha = 0.14f)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(Modifier.size(72.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Cal.steel).clickable {
+                        if (playing) stopPlayer() else try {
+                            val mp = MediaPlayer(); mp.setDataSource(file.absolutePath); mp.prepare(); mp.setOnCompletionListener { playing = false }; mp.start(); player = mp; playing = true
+                        } catch (e: Exception) { msg = "Couldn't play that back." }
+                    }, Alignment.Center) {
+                        SvgIcon(if (playing) listOf(IconOp("M7 5h3.5v14H7zM13.5 5H17v14h-3.5z", fill = androidx.compose.ui.graphics.Color.White)) else listOf(IconOp("M8 5v14l11-7z", fill = androidx.compose.ui.graphics.Color.White)), 24f, 24f, 38.dp)
+                    }
+                    androidx.compose.foundation.Canvas(Modifier.weight(1f).height(56.dp)) {
+                        val n = 22; val gap = 5.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
+                        for (i in 0 until n) {
+                            val base = 0.25f + 0.55f * Math.abs(Math.sin(i * 0.9)).toFloat()
+                            val k = if (playing) 0.4f + 0.6f * Math.abs(Math.sin((ph + i * 0.7f).toDouble())).toFloat() else 0.7f
+                            val bh = size.height * base * k
+                            drawRoundRect(Cal.steel.copy(alpha = if (playing) 1f else 0.45f), androidx.compose.ui.geometry.Offset(i * (bw + gap), (size.height - bh) / 2), androidx.compose.ui.geometry.Size(bw, bh), androidx.compose.ui.geometry.CornerRadius(bw / 2))
+                        }
+                    }
+                }
                 if (songMode) {
                     OutlinedTextField(title, { title = it }, label = { Text("Song title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(artist, { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
