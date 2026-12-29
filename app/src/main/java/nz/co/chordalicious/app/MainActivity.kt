@@ -133,7 +133,14 @@ fun App(api: Api, refreshTick: Int, linkCode: String = "", onLinkDone: () -> Uni
             onSharedDone()
         }
     }
-    val startQueue: (List<PItem>, Int) -> Unit = { items, at -> queue = items; goTo(at, 1) }
+    val startQueue: (List<PItem>, Int) -> Unit = { items, at ->
+        // a song with no stored audio (a YouTube-linked one) that is tapped by name opens by itself, instead of being skipped over to the next one
+        scope.launch {
+            val s = try { items.getOrNull(at)?.let { api.openFavourite(it.id) } } catch (_: Exception) { null }
+            if (s != null && s.audioUrl.isBlank() && s.localAudio.isBlank()) { queue = emptyList(); gen++; openSong(s) }
+            else { queue = items; goTo(at, 1) }
+        }
+    }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("app", android.content.Context.MODE_PRIVATE) }
     var welcome by remember { mutableStateOf(false) }               // no landing page: the app opens straight to log in / create account (About still shows it)
@@ -474,14 +481,14 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                         val tint = if (kind == 0) Cal.steel else Color(0xFF1B7F4B)
                         Column(Modifier.weight(1f).height(184.dp).clip(RoundedCornerShape(22.dp)).background(tint.copy(alpha = 0.12f))
                             .border(2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint, tint.copy(alpha = 0.35f))), RoundedCornerShape(22.dp))
-                            .clickable { showAnalyse = false; if (kind == 0) showListen = true else showCapture = true }.padding(vertical = 20.dp, horizontal = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+                            .clickable { showAnalyse = false; if (kind == 0) showListen = true else showCapture = true }.padding(vertical = 12.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
                             Box(Modifier.height(56.dp), Alignment.Center) {
                                 if (kind == 0) GlowIcon(48.dp) { c, sz -> MicGlyph(c, sz) }
                                 else GlowOutline(listOf(IconOp("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", sw = 1.6f)), 24f, 24f, 48.dp)
                             }
                             GlowText(if (kind == 0) "Microphone" else "Direct audio", 14.sp, align = androidx.compose.ui.text.style.TextAlign.Center)
-                            Text(if (kind == 0) "Hear it through the room" else "Straight from your music app", fontSize = 11.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(if (kind == 0) "Hear it through the room" else "Straight from your music app", fontSize = 10.sp, lineHeight = 13.sp, maxLines = 2, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }

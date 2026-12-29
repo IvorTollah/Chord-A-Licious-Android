@@ -144,7 +144,7 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
                 if (q.isNotBlank() && !searchHit(q, it.title, it.artist)) return@forEachIndexed
                 Panel(Modifier.fillMaxWidth().clickable(enabled = tmp == null) { onPlay(cur.items, i) }, pad = 10.dp, space = 2.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("${i + 1}", color = Cal.muted, modifier = Modifier.width(16.dp), fontSize = 13.sp)
+                        Text("${i + 1}", color = Cal.muted, modifier = Modifier.width(24.dp), fontSize = 13.sp, maxLines = 1, softWrap = false)
                         ArtThumb(api, artById[it.id] ?: "", 48.dp)
                         Column(Modifier.weight(1f)) {
                             Text(it.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)

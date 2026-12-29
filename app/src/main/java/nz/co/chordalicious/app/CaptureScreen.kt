@@ -278,7 +278,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                     LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth().height(10.dp), color = Cal.good, trackColor = Cal.cardActive)
                     if (video.isBlank()) AppButtons()
                     if (!audible[0] && silentS > 80) Text(if (video.isNotBlank()) "The song did not start playing here. Try Back and another version of the song." else if (silentS > 300) BLOCKED_MSG else "Still waiting for sound. Press play in the other app.", color = Color(0xFFFFB020), fontSize = 14.sp)
-                    Text("This does not use the microphone. It listens to the audio the phone is playing.", fontSize = 12.sp, color = Cal.muted)
+                    Text("Chord-A-Licious is now monitoring your audio stream, some apps do not allow direct audio monitoring", fontSize = 12.sp, color = Cal.muted)
                 }
                 if (bpm > 0) Text("$keyName · ${bpm.toInt()} bpm", fontSize = 13.sp, color = Cal.muted)
             }
@@ -335,6 +335,7 @@ private fun YtPlayer(id: String, onEnded: () -> Unit, onError: (Int) -> Unit, no
                 override fun run() {
                     if (gone || !isAttachedToWindow) return
                     n++
+                    if (n in 1..6) evaluateJavascript("(function(){var b=document.querySelector('.ytp-subtitles-button');if(b&&b.getAttribute('aria-pressed')==='true')b.click();var p=document.getElementById('movie_player');if(p&&p.unloadModule)p.unloadModule('captions');})()", null)       // captions off
                     evaluateJavascript("(function(){var v=document.querySelector('video');if(!v)return 'none';return [v.paused,v.ended,v.readyState,v.videoWidth+'x'+v.videoHeight,v.currentTime,v.duration].join('|')})()") { r ->
                         val q = r.trim('"'); val f = q.split('|')
                         if (f.size >= 6) {
@@ -348,7 +349,7 @@ private fun YtPlayer(id: String, onEnded: () -> Unit, onError: (Int) -> Unit, no
                 }
             }
             postDelayed(probe, 3000)
-            loadUrl("https://www.youtube.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&origin=https%3A%2F%2Fchordalicious.co.nz",
+            loadUrl("https://www.youtube.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&cc_load_policy=0&iv_load_policy=3&origin=https%3A%2F%2Fchordalicious.co.nz",
                 mapOf("Referer" to "https://chordalicious.co.nz/"))
         }
     }, onRelease = { try { it.stopLoading(); it.destroy() } catch (_: Exception) {} })

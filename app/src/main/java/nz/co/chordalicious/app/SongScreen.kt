@@ -765,9 +765,10 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         .padding(vertical = if (busker) 22.dp else 10.dp, horizontal = 4.dp), Alignment.Center) {
                         Text(androidx.compose.ui.text.buildAnnotatedString {
                             append(if (g.first == g.last) "${bars[g.first].num}" else "${bars[g.first].num}–${bars[g.last].num}")
-                        }, fontSize = if (busker) 13.sp else 10.sp, color = Cal.muted, modifier = Modifier.align(Alignment.TopStart))
+                            g.keyTag?.let { pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF1565C0), fontWeight = FontWeight.Bold, fontSize = 8.sp)); append("  $it"); pop() }
+                        }, fontSize = if (busker) 13.sp else 10.sp, color = Cal.muted, maxLines = 1, softWrap = false, modifier = Modifier.align(Alignment.TopStart))
                         if (sus) Text("Suspect", fontSize = if (busker) 10.sp else 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309), modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp, top = if (slow[g.first] != null) (if (busker) 16.dp else 12.dp) else 0.dp))
-                        g.keyTag?.let { Text(it, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0), maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(start = 2.dp)) }
+
                         if (busker && on && beatsLeft != null) Text("$beatsLeft", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFB923C), modifier = Modifier.align(if (slow[g.first] != null) Alignment.BottomEnd else Alignment.TopEnd).padding(end = 2.dp))
                         slow[g.first]?.let { Text("${(it * 100).toInt()}%", fontSize = if (busker) 13.sp else 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF3B3B), modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp)) }
                         FitText(g.shown, if (busker) 34f else 19f, Modifier.padding(top = if (busker) 14.dp else 10.dp))        // long names (C#m, Am/C, F#m7) shrink to sit inside the box

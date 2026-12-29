@@ -61,7 +61,7 @@ fun YtEmbed(id: String, onWeb: (android.webkit.WebView?) -> Unit, onReady: () ->
             postDelayed(probe, 1500)
             if (view == 0 || view == 2) settings.userAgentString = settings.userAgentString.replace("; wv", "").replace(Regex(" Version/[0-9.]+"), "")      // look like ordinary Chrome
             if (view == 0) loadUrl("https://m.youtube.com/watch?v=" + id)
-            else loadUrl("https://www.youtube.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&origin=https%3A%2F%2Fchordalicious.co.nz",
+            else loadUrl("https://www.youtube.com/embed/" + id + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&cc_load_policy=0&iv_load_policy=3&origin=https%3A%2F%2Fchordalicious.co.nz",
                 mapOf("Referer" to "https://chordalicious.co.nz/"))
             web.value(this)
         }
