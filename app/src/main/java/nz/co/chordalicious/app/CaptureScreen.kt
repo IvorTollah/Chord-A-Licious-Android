@@ -327,6 +327,7 @@ private fun YtPlayer(id: String, onEnded: () -> Unit, onError: (Int) -> Unit, no
                 override fun run() {
                     if (gone || !isAttachedToWindow) return
                     n++
+                    if (n % 4 == 2 && n < 40) evaluateJavascript("(function(){var b=document.querySelector('.ytm-autonav-toggle-button-container,[class*=autonav-toggle],button[aria-label*=utoplay]');if(b&&(b.getAttribute('aria-pressed')==='true'||b.getAttribute('aria-checked')==='true'))b.click();try{var p=document.getElementById('movie_player');if(p&&p.setAutonavState)p.setAutonavState(1);}catch(e){}})()", null)       // "play next video" off
                     if (n in 1..6) evaluateJavascript("(function(){var b=document.querySelector('.ytp-subtitles-button');if(b&&b.getAttribute('aria-pressed')==='true')b.click();var p=document.getElementById('movie_player');if(p&&p.unloadModule)p.unloadModule('captions');})()", null)       // captions off
                     evaluateJavascript("(function(){var v=document.querySelector('video');if(!v)return 'none';return [v.paused,v.ended,v.readyState,v.videoWidth+'x'+v.videoHeight,v.currentTime,v.duration].join('|')})()") { r ->
                         val q = r.trim('"'); val f = q.split('|')

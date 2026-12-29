@@ -45,6 +45,7 @@ fun YtEmbed(id: String, onWeb: (android.webkit.WebView?) -> Unit, onReady: () ->
                     if (gone || !isAttachedToWindow) return
                     n++
                     evaluateJavascript(tidy, null)
+                    if (n % 10 == 3 && n < 120) evaluateJavascript("(function(){var b=document.querySelector('.ytm-autonav-toggle-button-container,[class*=autonav-toggle],button[aria-label*=utoplay]');if(b&&(b.getAttribute('aria-pressed')==='true'||b.getAttribute('aria-checked')==='true'))b.click();try{var p=document.getElementById('movie_player');if(p&&p.setAutonavState)p.setAutonavState(1);}catch(e){}})()", null)       // \"play next video\" off
                     evaluateJavascript("(function(){" + helper + ";var v=document.querySelector('video');if(!v)return 'none';return [v.currentTime,v.paused?1:0,v.ended?1:0,v.readyState,v.videoWidth+'x'+v.videoHeight,v.getVideoPlaybackQuality?v.getVideoPlaybackQuality().totalVideoFrames+'/'+v.getVideoPlaybackQuality().droppedVideoFrames:'-',v.duration].join('|')})()") { r ->
                         val q = r.trim('"'); val f = q.split('|')
                         if (f.size >= 4) {
