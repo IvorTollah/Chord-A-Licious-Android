@@ -759,14 +759,14 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                             val spread = size.width * 0.5f; val w = 2.dp.toPx()
                             val glow = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Cal.steel, Cal.steel), x - spread, x + spread)
                             drawRoundRect(glow, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(10.dp.toPx() - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
-                        } else Modifier.border(if (inLoop || inSlow || g.keyTag != null) 2.dp else 1.dp, if (inLoop) Color(0xFFFBBF24) else if (inSlow) Color(0xFFF87171) else if (g.keyTag != null) Color(0xFFFB923C) else if (edited) Cal.good else Cal.border, shape))
+                        } else Modifier.border(if (inLoop || inSlow || g.keyTag != null) 2.dp else 1.dp, if (inLoop) Color(0xFFFBBF24) else if (inSlow) Color(0xFFF87171) else if (g.keyTag != null) Color(0xFF1E88E5) else if (edited) Cal.good else Cal.border, shape))
                         .combinedClickable(onClick = { if (player != null) seek(g.start) }, onLongClick = { editBar = g.first })
                         .padding(vertical = if (busker) 22.dp else 10.dp, horizontal = 4.dp), Alignment.Center) {
                         Text(androidx.compose.ui.text.buildAnnotatedString {
                             append(if (g.first == g.last) "${bars[g.first].num}" else "${bars[g.first].num}–${bars[g.last].num}")
                         }, fontSize = if (busker) 13.sp else 10.sp, color = Cal.muted, modifier = Modifier.align(Alignment.TopStart))
                         if (sus) Text("Suspect", fontSize = if (busker) 10.sp else 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309), modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp, top = if (slow[g.first] != null) (if (busker) 16.dp else 12.dp) else 0.dp))
-                        g.keyTag?.let { Text(it, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC2410C), maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(start = 2.dp)) }
+                        g.keyTag?.let { Text(it, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0), maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(start = 2.dp)) }
                         if (busker && on && beatsLeft != null) Text("$beatsLeft", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFB923C), modifier = Modifier.align(if (slow[g.first] != null) Alignment.BottomEnd else Alignment.TopEnd).padding(end = 2.dp))
                         slow[g.first]?.let { Text("${(it * 100).toInt()}%", fontSize = if (busker) 13.sp else 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF3B3B), modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp)) }
                         FitText(g.shown, if (busker) 34f else 19f, Modifier.padding(top = if (busker) 14.dp else 10.dp))        // long names (C#m, Am/C, F#m7) shrink to sit inside the box
