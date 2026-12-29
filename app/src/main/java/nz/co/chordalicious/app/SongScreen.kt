@@ -1328,6 +1328,10 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
             else swapBar["$oIdx|$baseKey"] = Swap(o.mode, o.i)
             close()
         }
+        val addIdxs = bars.indices.filter { origOf[it] == oIdx }
+        val addExisting = if (addKeep) addIdxs.map { baseOf(it) }.filter { it != "N.C." }.fold(ArrayList<String>()) { acc, c -> if (acc.lastOrNull() != c) acc += c; acc }.size else 0
+        val addMax = song.bars.getOrNull(oIdx)?.let { ob -> val endT = if (ob.end > ob.start) ob.end else song.bars.getOrNull(oIdx + 1)?.start ?: ob.start
+            if (song.bpm > 0) maxOf(1, Math.round((endT - ob.start) * song.bpm / 60.0).toInt()) else 4 } ?: 4
         fun addChords() {
             val names = addText.split(Regex("[,;]+")).map { it.trim() }.filter { it.isNotEmpty() }
             if (names.isEmpty()) { addErr = "Type the new chords with a comma between each, e.g. D, C#, F#"; return }
@@ -1437,8 +1441,11 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                             if (picked.isEmpty()) Text("Nothing added yet", color = Cal.muted, fontSize = 15.sp)
                             picked.forEachIndexed { i, c -> Text(c, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Cal.text, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Cal.panel).clickable { addText = picked.filterIndexed { k, _ -> k != i }.joinToString(", "); addErr = "" }.padding(horizontal = 14.dp, vertical = 8.dp)) }
                         }
-                        Box(Modifier.size(52.dp).clip(CircleShape).background(Cal.steel).clickable { addText = (picked + pick).joinToString(", "); addErr = "" }, Alignment.Center) { SvgIcon(listOf(IconOp("M12 5v14M5 12h14", stroke = Color.White, sw = 2.6f)), 24f, 24f, 26.dp) }
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(if (addExisting + picked.size >= addMax) Cal.muted else Cal.steel).clickable { if (addExisting + picked.size >= addMax) addErr = "This measure has $addMax beats, so it holds at most $addMax chords" + (if (addKeep && addExisting > 0) ". Tap Replace $startLab to make room." else ".") else { addText = (picked + pick).joinToString(", "); addErr = "" } }, Alignment.Center) { SvgIcon(listOf(IconOp("M12 5v14M5 12h14", stroke = Color.White, sw = 2.6f)), 24f, 24f, 26.dp) }
                     }
+                    val usedBeats = addExisting + picked.size
+                    Text("Beats used: $usedBeats of $addMax" + if (addKeep && addExisting > 0) "  (including $startLab)" else "", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (usedBeats > addMax) Cal.bad else Cal.muted)
+                    if (addErr.isNotBlank()) Text(addErr, color = Cal.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(pick, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, modifier = Modifier.align(Alignment.CenterHorizontally))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(ROOT_CHOICES) { r ->
                         FilterChip(selected = pp != null && pp.root == parseChord(r)?.root, onClick = { pick = r + (pp?.suffix ?: "") }, label = { Text(r) }) } }
@@ -1448,7 +1455,6 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         FilterChip(selected = addKeep, onClick = { addKeep = true }, label = { Text("Keep $startLab") })
                         FilterChip(selected = !addKeep, onClick = { addKeep = false }, label = { Text("Replace $startLab") })
                     }
-                    if (addErr.isNotBlank()) Text(addErr, color = Cal.bad, fontSize = 12.sp)
                     Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(if (picked.isNotEmpty()) Color(0xFF2E7D32) else Cal.cardActive).clickable(enabled = picked.isNotEmpty()) { addChords() }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), Alignment.Center) { SvgIcon(listOf(IconOp("M5 12.5l4.5 4.5L19 7", stroke = Color(0xFF2E7D32), sw = 3f)), 24f, 24f, 26.dp) }
                         Text("Add to measure", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (picked.isNotEmpty()) Color.White else Cal.muted)
