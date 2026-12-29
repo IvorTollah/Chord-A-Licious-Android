@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.activity.SystemBarStyle
@@ -544,13 +545,18 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             @Composable fun RowScope.MenuTile(label: String, enabled: Boolean = true, onClick: () -> Unit, icon: @Composable () -> Unit) {
                 // each button has its own pastel colour and its own shape
                 val (tint, wash, shape) = when {
-                    label.startsWith("Recognise") -> Triple(Color(0xFF00897B), Color(0xFFD6F0EC), RoundedCornerShape(percent = 50))
-                    label.startsWith("Import") -> Triple(Color(0xFF1E88E5), Color(0xFFDCEBFB), RoundedCornerShape(18.dp, 18.dp, 34.dp, 18.dp))
+                    label.startsWith("Recognise") -> Triple(Color(0xFF00897B), Color(0xFFD6F0EC), RoundedCornerShape(10.dp))
+                    label.startsWith("Import") -> Triple(Color(0xFF1E88E5), Color(0xFFDCEBFB), RoundedCornerShape(10.dp))
                     label.startsWith("Record") -> Triple(Color(0xFFE53935), Color(0xFFFCE0DF), RoundedCornerShape(10.dp))
-                    label.startsWith("Favourites") -> Triple(Color(0xFFD81B60), Color(0xFFFADCE7), RoundedCornerShape(28.dp, 8.dp, 28.dp, 8.dp))
-                    else -> Triple(Color(0xFF7E57C2), Color(0xFFE8E0F6), RoundedCornerShape(14.dp, 30.dp, 14.dp, 30.dp))
+                    label.startsWith("Favourites") -> Triple(Color(0xFFD81B60), Color(0xFFFADCE7), RoundedCornerShape(10.dp))
+                    else -> Triple(Color(0xFF7E57C2), Color(0xFFE8E0F6), RoundedCornerShape(10.dp))
                 }
-                Column(Modifier.weight(1f).height(92.dp).clip(shape).background(wash).clickable(enabled = enabled) { onClick() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Column(Modifier.weight(1f).height(92.dp).clip(shape).background(wash).drawBehind {
+                    // soft shaded rings in the button's own colour, like the Analyse a song block
+                    drawCircle(tint.copy(alpha = 0.10f), size.width * 1.05f, Offset(size.width * 0.5f, size.height * 0.40f))
+                    drawCircle(tint.copy(alpha = 0.14f), size.width * 0.70f, Offset(size.width * 0.5f, size.height * 0.40f))
+                    drawCircle(tint.copy(alpha = 0.18f), size.width * 0.38f, Offset(size.width * 0.5f, size.height * 0.40f))
+                }.clickable(enabled = enabled) { onClick() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalGlyphInk provides tint) { icon() }
                     Spacer(Modifier.height(6.dp)); Text(label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = Cal.text, maxLines = 1, softWrap = false)
                 }
