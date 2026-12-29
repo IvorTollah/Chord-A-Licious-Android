@@ -44,10 +44,38 @@ private fun rect(x: Float, y: Float, w: Float, h: Float, rx: Float): String {
     return "M${x + rx} $y h${w - 2 * rx} $a $rx $rx v${h - 2 * rx} $a ${-rx} $rx h${-(w - 2 * rx)} $a ${-rx} ${-rx} v${-(h - 2 * rx)} $a $rx ${-rx} z"
 }
 
+/** Compose's path parser cannot read arc flags written without spaces ("a6 6 0 100 12"), which SVG allows. This puts spaces round them. */
+fun fixArcs(d: String): String {
+    val out = StringBuilder(); var i = 0; var cmd = ' '
+    fun num(): String? {
+        while (i < d.length && (d[i] == ' ' || d[i] == ',')) i++
+        if (i >= d.length) return null
+        val st = i
+        if (d[i] == '-' || d[i] == '+') i++
+        var dot = false
+        while (i < d.length && (d[i].isDigit() || (d[i] == '.' && !dot))) { if (d[i] == '.') dot = true; i++ }
+        if (i < d.length && (d[i] == 'e' || d[i] == 'E')) { i++; if (i < d.length && (d[i] == '-' || d[i] == '+')) i++; while (i < d.length && d[i].isDigit()) i++ }
+        return if (i > st) d.substring(st, i) else null
+    }
+    while (i < d.length) {
+        val c = d[i]
+        if (c.isLetter()) { cmd = c; out.append(c).append(' '); i++; continue }
+        if (cmd == 'a' || cmd == 'A') {
+            val rx = num() ?: break; val ry = num() ?: break; val rot = num() ?: break
+            while (i < d.length && (d[i] == ' ' || d[i] == ',')) i++
+            val f1 = d[i++]; while (i < d.length && (d[i] == ' ' || d[i] == ',')) i++
+            val f2 = d[i++]
+            val x = num() ?: break; val y = num() ?: break
+            out.append("$rx $ry $rot $f1 $f2 $x $y ")
+        } else if (c == ' ' || c == ',') i++ else { val n = num(); if (n == null) i++ else out.append(n).append(' ') }
+    }
+    return out.toString()
+}
+
 /** Draws SVG-path icons (the website's own icons) at the given width; vw x vh is the SVG viewBox. */
 @Composable
 fun SvgIcon(ops: List<IconOp>, vw: Float, vh: Float, width: Dp, tint: Color = Cal.muted, modifier: Modifier = Modifier) {
-    val paths = remember(ops) { ops.map { PathParser().parsePathString(it.d).toPath() } }
+    val paths = remember(ops) { ops.map { PathParser().parsePathString(fixArcs(it.d)).toPath() } }
     Canvas(modifier.size(width, width * vh / vw)) {
         scale(size.width / vw, size.height / vh, pivot = Offset.Zero) {
             ops.forEachIndexed { i, o ->
@@ -189,7 +217,7 @@ fun NavBtn(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean 
 /** An icon that scales (keeping its shape) to fill whatever room it is given. */
 @Composable
 fun SvgIconFit(ops: List<IconOp>, vw: Float, vh: Float, modifier: Modifier = Modifier, tint: Color = Cal.muted) {
-    val paths = remember(ops) { ops.map { PathParser().parsePathString(it.d).toPath() } }
+    val paths = remember(ops) { ops.map { PathParser().parsePathString(fixArcs(it.d)).toPath() } }
     Canvas(modifier) {
         val k = minOf(size.width / vw, size.height / vh)
         translate((size.width - vw * k) / 2, (size.height - vh * k) / 2) {
