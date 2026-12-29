@@ -124,7 +124,8 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
                 }, bg = if (!shaking && cur.items.size > 1) Color(0xFFF57C00) else Color(0xFFB0B0B0), iconScale = 0.72f)
                     Text("Shake", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
                 }
-                if (cur.orig.isNotEmpty()) RoundIcon(listOf(IconOp("M3 12a9 9 0 109-9M3 4v5h5", stroke = Color.White, sw = 2.2f)), "Restore old order", {
+                if (cur.orig.isNotEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                RoundIcon(listOf(IconOp("M3 12a9 9 0 109-9M3 4v5h5", stroke = Color.White, sw = 2.2f)), "Restore old order", {
 
                     change { p ->
                         val byId = p.items.associateBy { it.id }
@@ -133,6 +134,8 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
                     }
                 
                 }, bg = Color(0xFF8E24AA))
+                    Text("Undo", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
+                }
             }
             Text("Songs play in this order. Tap a song to start from it. Playlists are shared with the website.", color = Cal.muted, fontSize = 12.sp)
             if (cur.items.isEmpty()) Text("Nothing here yet. Press “+ Add songs”.", color = Cal.muted)

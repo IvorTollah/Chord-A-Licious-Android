@@ -180,7 +180,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 }
     }
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         ScreenTop(if (video.isNotBlank()) "Analysing your link" else "Direct audio", { if (phase == "idle") onBack() else { teardown(); phase = "idle" } })
         if (phase == "idle") {
             val isVideo = video.isNotBlank()
@@ -200,11 +200,11 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                         }
                     }
                     var named by remember { mutableStateOf(false) }
-                    if (!named) Row(Modifier.fillMaxWidth().height(72.dp).shadow(3.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(Color(0xFFF6F1E4)).clickable { named = true }, verticalAlignment = Alignment.CenterVertically) {
+                    if (!named) Row(Modifier.fillMaxWidth().height(84.dp).shadow(3.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(Color(0xFFF6F1E4)).clickable { named = true }, verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(14.dp).fillMaxHeight().background(Color(0xFFE53935))); Box(Modifier.width(8.dp).fillMaxHeight().background(Color(0xFFFB8C00))); Box(Modifier.width(8.dp).fillMaxHeight().background(Color(0xFFFDD835)))
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                             Text("A", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF3E2723))
-                            Text("Add the song name", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3E2723), fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive)
+                            Text("Add the song name", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF3E2723))
                             Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF8D6E63)))
                         }
                         Box(Modifier.padding(end = 12.dp).size(40.dp).clip(CircleShape).background(Color(0xFF3E2723)), Alignment.Center) { SvgIcon(listOf(IconOp("M4 20h4L19 9l-4-4L4 16z", stroke = Color.White, sw = 2f)), 24f, 24f, 22.dp) }
@@ -214,8 +214,6 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                         OutlinedTextField(artist, { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                 }
-                                Text("1 track (18c APRA AMCOS licence fee)" + (if (balance >= 0) " \u00B7 you have $balance" else ""), fontSize = 13.sp, color = Cal.muted)
-                if (balance in 0..9) BuyTracksButton(api, Modifier.fillMaxWidth(), "Running low? Buy more tracks")
             }
             err?.let { Text(it, color = Cal.bad) }
             if (needTracks) Panel(Modifier.fillMaxWidth()) {
@@ -236,7 +234,10 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
             if (isVideo) Button(onClick = startAction, enabled = !checking, modifier = Modifier.fillMaxWidth().height(56.dp),
                 colors = if (previous != null) androidx.compose.material3.ButtonDefaults.outlinedButtonColors() else androidx.compose.material3.ButtonDefaults.buttonColors(),
                 border = if (previous != null) androidx.compose.foundation.BorderStroke(1.5.dp, Cal.steel) else null) { Text(if (previous != null) "Analyse again (1 track)" else "Play and analyse", fontSize = 17.sp) }
-            else Box(Modifier.fillMaxWidth(), Alignment.Center) { ReelMachine(false, "Start", onClick = startAction, enabled = !checking, width = 230.dp) }
+            else Box(Modifier.fillMaxWidth().padding(top = 36.dp), Alignment.Center) { ReelMachine(false, "Start", onClick = startAction, enabled = !checking, width = 230.dp) }
+            Spacer(Modifier.height(40.dp))
+            Text("1 track (18c APRA AMCOS licence fee)" + (if (balance >= 0) " \u00B7 you have $balance" else ""), fontSize = 13.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            if (balance in 0..9) BuyTracksButton(api, Modifier.fillMaxWidth(), "Running low? Buy more tracks")
         } else {
             @Composable fun GridBlock() {
             val gridScroll = androidx.compose.foundation.rememberScrollState()

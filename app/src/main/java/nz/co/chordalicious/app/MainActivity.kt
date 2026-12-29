@@ -242,6 +242,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     LaunchedEffect(busy) { if (busy) { val order = ROCK_QUIPS.shuffled(); var k = 0; while (true) { quip = order[k++ % order.size]; delay(3200) } } }
     var showFavs by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
+    var plHome by remember { mutableStateOf(false) }
     var showRec by remember { mutableStateOf(false) }
     var showAnalyse by remember { mutableStateOf(false) }      // the Analyse a Song chooser: microphone or another app
     var showCapture by remember { mutableStateOf(false) }
@@ -390,7 +391,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     if (showRec) { RecordScreen(api, onSong = { showRec = false; onSong(it) }, onBack = { showRec = false }); return }
     if (showCapture) { CaptureScreen(api, video = captureVideo, checking = captureChecking, previous = capturePrev, onSong = { showCapture = false; captureVideo = ""; capturePrev = null; onSong(it) }, onBack = { showCapture = false; captureVideo = ""; capturePrev = null }); return }
     if (showListen) { RecordScreen(api, onSong = { showListen = false; onSong(it) }, onBack = { showListen = false }, songMode = true); return }
-    if (showPlaylists) { PlaylistsScreen(api, onPlay = onPlay, onBack = { showPlaylists = false; showFavs = true }); return }
+    if (showPlaylists) { PlaylistsScreen(api, onPlay = onPlay, onBack = { showPlaylists = false; if (!plHome) showFavs = true; plHome = false }); return }
     if (showFavs) { FavouritesScreen(api, onOpen = { onSong(it) }, onBack = { showFavs = false }, onPlaylists = { showFavs = false; showPlaylists = true }); return }
     hit?.let { h ->
         val dismiss = { hit = null; pendingUri = null; after = null }
@@ -480,7 +481,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                                 else GlowOutline(listOf(IconOp("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", sw = 1.6f)), 24f, 24f, 48.dp)
                             }
                             GlowText(if (kind == 0) "Microphone" else "Direct audio", 14.sp, align = androidx.compose.ui.text.style.TextAlign.Center)
-                            Text(if (kind == 0) "Hear it through the room" else "Analyse audio directly from your music player", fontSize = 11.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(if (kind == 0) "Hear it through the room" else "Straight from your music app", fontSize = 11.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }
@@ -532,10 +533,10 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 Text("Analyse a song", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             @Composable fun RowScope.MenuTile(label: String, enabled: Boolean = true, onClick: () -> Unit, icon: @Composable () -> Unit) {
                 Column(Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(24.dp)).background(Cal.panel).clickable(enabled = enabled) { onClick() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    icon(); Spacer(Modifier.height(6.dp)); Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Cal.text, maxLines = 1)
+                    icon(); Spacer(Modifier.height(6.dp)); Text(label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = Cal.text, maxLines = 1, softWrap = false)
                 }
             }
             MenuTile("Recognise" + if (me.full) "" else " 🔒", !busy && !listening, {
@@ -546,6 +547,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             MenuTile("Import", !busy, { msg = null; showImport = true }) { GlowOutline(listOf(IconOp("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", sw = 1.6f)), 24f, 24f, 26.dp) }
             MenuTile("Record" + if (me.full) "" else " 🔒", !busy, { if (me.full) showRec = true else msg = "Recording yourself is part of Pro." }) { GlowIcon(26.dp) { c, s -> MicGlyph(c, s) } }
             MenuTile("Favourites", !busy, { showFavs = true }) { GlowIcon(26.dp) { c, s -> HeartGlyph(c, s) } }
+            MenuTile("Playlists", !busy, { plHome = true; showPlaylists = true }) { GlowOutline(listOf(IconOp("M4 6h11M4 11h7M4 16h5M17 17V5l4-1v11M17 17a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z", sw = 1.6f)), 24f, 24f, 26.dp) }
         }
         msg?.let { Text(it, color = Cal.bad) }
         if (recents.isNotEmpty()) {

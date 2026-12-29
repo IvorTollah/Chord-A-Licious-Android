@@ -1578,10 +1578,11 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                             }
                             HorizontalDivider(color = Cal.border)
                             blocks.forEach { r ->
-                                if (many) Text("Measures ${bars[r.first].num}–${bars[r.last].num}", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                                if (many && r.any { i -> deepMap[i]?.let { transposeChord(it.chord, shift) != sound(i) } == true }) Text("Measures ${bars[r.first].num}–${bars[r.last].num}", fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                                 r.forEach { i ->
                                     val d = deepMap[i] ?: return@forEach
                                     val sug = transposeChord(d.chord, shift); val same = sug == sound(i)
+                                    if (same) return@forEach                                           // no change suggested: nothing to decide, so it is not listed
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         Text("M${bars[i].num}", Modifier.weight(1.1f), fontWeight = FontWeight.Bold, color = amber, fontSize = 14.sp)
                                         Text(sound(i), Modifier.weight(1f), fontWeight = FontWeight.Bold, color = amber, fontSize = 14.sp)
