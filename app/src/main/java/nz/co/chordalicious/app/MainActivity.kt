@@ -413,14 +413,15 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     var plans by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 108.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("On the Menu Today", fontSize = 24.sp, maxLines = 1, fontWeight = FontWeight.Bold, color = Cal.text, modifier = Modifier.weight(1f).clickable { android.widget.Toast.makeText(ctx, "Chord-A-Licious version ${BuildConfig.VERSION_LABEL} (build ${BuildConfig.VERSION_CODE})", android.widget.Toast.LENGTH_LONG).show() })
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("On the Menu Today", fontSize = 20.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold, color = Cal.text, modifier = Modifier.weight(1f).clickable { android.widget.Toast.makeText(ctx, "Chord-A-Licious version ${BuildConfig.VERSION_LABEL} (build ${BuildConfig.VERSION_CODE})", android.widget.Toast.LENGTH_LONG).show() })
             val orange = Color(0xFFC2410C)
             when (me.tier) {
                 "pro" -> Pill("PRO", orange, Modifier.width(72.dp), fill = Color(0x22FB923C)) { plans = true }
                 "trial" -> Pill("TRIAL · ${me.daysLeft}d", Cal.good, Modifier.width(104.dp)) { plans = true }
                 else -> Pill("FREE", Cal.muted, Modifier.width(72.dp)) { plans = true }
             }
+            Text("v" + BuildConfig.VERSION_LABEL.replace("-test", "-t"), fontSize = 10.sp, color = Cal.muted, maxLines = 1, softWrap = false)
         }
         if (account) AccountDialog(api, me, onLogout = { account = false; onLogout() }) { account = false }
         if (showLink) AlertDialog(onDismissRequest = { showLink = false }, containerColor = Cal.panel,
@@ -526,11 +527,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             Box(Modifier.size(196.dp).clip(CircleShape).background(Cal.steel.copy(alpha = 0.14f)))
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.size(128.dp).shadow(10.dp, CircleShape, spotColor = Cal.steel).clip(CircleShape).background(Cal.steel), Alignment.Center) {
-                    Canvas(Modifier.size(64.dp)) {
-                        val hs = listOf(0.05f, 0.5f, 1f, 0.5f, 0.05f); val gap = size.width / 5f
-                        hs.forEachIndexed { i, h -> val x = gap * (i + 0.5f); val half = size.height * h / 2f
-                            drawLine(Color.White, androidx.compose.ui.geometry.Offset(x, size.height / 2 - half), androidx.compose.ui.geometry.Offset(x, size.height / 2 + half), 7.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }
-                    }
+                    WaveGlyph(64.dp)
                 }
                 Text("Analyse a song", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
             }

@@ -116,7 +116,7 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = 
         BoxWithConstraints(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.SolidColor(Cal.bg)).padding(24.dp)) {
             if (maxWidth > maxHeight) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Box(Modifier.weight(0.8f), Alignment.Center) { ListeningBadge(ring, pulse, 190.dp, 96.dp, progress) }
+                    Box(Modifier.weight(0.8f), Alignment.Center) { ListeningBadge(ring, pulse, 190.dp, 96.dp, progress, analysing) }
                     Column(Modifier.weight(1.4f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text(if (analysing) "Working out your chords" else if (mic != null) "Listening…" else "Listening…", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(10.dp))
@@ -129,7 +129,7 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = 
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    ListeningBadge(ring, pulse, 220.dp, 112.dp, progress)
+                    ListeningBadge(ring, pulse, 220.dp, 112.dp, progress, analysing)
                     Spacer(Modifier.height(20.dp))
                     Text(if (analysing) "Working out your chords" else if (mic != null) "Listening…" else "Listening…", fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
@@ -145,7 +145,7 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = 
 }
 
 @Composable
-private fun ListeningBadge(ring: Float, pulse: Float, size: androidx.compose.ui.unit.Dp, badge: androidx.compose.ui.unit.Dp, progress: Float? = null) {
+private fun ListeningBadge(ring: Float, pulse: Float, size: androidx.compose.ui.unit.Dp, badge: androidx.compose.ui.unit.Dp, progress: Float? = null, wave: Boolean = false) {
     Box(Modifier.size(size), Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             if (progress != null) {                              // the countdown: a ring that empties as the microphone's time runs out
@@ -159,7 +159,7 @@ private fun ListeningBadge(ring: Float, pulse: Float, size: androidx.compose.ui.
                 drawCircle((if (k == 1) GREEN else Cal.steel).copy(alpha = (1f - f) * 0.5f), this.size.minDimension / 2 * (0.5f + 0.5f * f), center, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
             }
         }
-        Box(Modifier.size(badge * 1.1f).scale(pulse).clip(androidx.compose.foundation.shape.CircleShape).background(Cal.steel), Alignment.Center) { SvgIcon(listOf(IconOp("M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM6 11a6 6 0 0012 0M12 17v4", stroke = Color.White, sw = 2f)), 24f, 24f, badge * 0.55f) }
+        Box(Modifier.size(badge * 1.1f).scale(pulse).clip(androidx.compose.foundation.shape.CircleShape).background(Cal.steel), Alignment.Center) { if (wave) WaveGlyph(badge * 0.5f) else SvgIcon(listOf(IconOp("M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM6 11a6 6 0 0012 0M12 17v4", stroke = Color.White, sw = 2f)), 24f, 24f, badge * 0.55f) }
     }
 }
 

@@ -236,28 +236,57 @@ fun LogoMark(size: Dp = 88.dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** A colourful banner for the first screens: floating musical shapes behind the logo and a few words. */
+/** A colourful banner for the first screens: a gently waving musical stave with cherries as the notes, and the name and a few words beneath it. */
 @Composable
 fun HeroBanner(title: String, subtitle: String, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "hero")
-    val bob by t.animateFloat(-6f, 6f, infiniteRepeatable(tween(2600), RepeatMode.Reverse), label = "bob")
+    val phase by t.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "wave")
     Box(modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp)).background(Cal.steel)) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width; val h = size.height
-            drawCircle(Color.White.copy(alpha = 0.10f), h * 0.55f, Offset(w * 0.92f, h * 0.15f + bob))
-            drawCircle(Color.White.copy(alpha = 0.08f), h * 0.40f, Offset(w * 0.05f, h * 0.85f - bob))
-            val cols = listOf(Color(0xFFFFC107), Color(0xFFFF7043), Color(0xFF66BB6A), Color(0xFF42A5F5), Color(0xFFEC407A))
-            cols.forEachIndexed { i, c ->
-                val x = w * (0.12f + 0.19f * i); val y = h * (0.20f + 0.12f * ((i * 3) % 4) / 3f) + (if (i % 2 == 0) bob else -bob)
-                drawCircle(c, 14.dp.toPx(), Offset(x, y))
-                drawLine(c, Offset(x + 12.dp.toPx(), y), Offset(x + 12.dp.toPx(), y - 34.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
+            drawCircle(Color.White.copy(alpha = 0.10f), h * 0.55f, Offset(w * 0.92f, h * 0.10f))
+            drawCircle(Color.White.copy(alpha = 0.08f), h * 0.40f, Offset(w * 0.05f, h * 0.95f))
+            val gap = 8.dp.toPx(); val top = h * 0.17f; val amp = 14.dp.toPx(); val freq = 2.6f * 6.2832f / w
+            fun wave(x: Float) = amp * Math.sin((x * freq + phase).toDouble()).toFloat()
+            for (i in 0 until 5) {
+                val p = androidx.compose.ui.graphics.Path()
+                var x = 0f; p.moveTo(0f, top + i * gap + wave(0f))
+                while (x < w) { x += 6f; p.lineTo(x, top + i * gap + wave(x)) }
+                drawPath(p, Color.White.copy(alpha = 0.85f), style = Stroke(1.6.dp.toPx()))
+            }
+            val red = Color(0xFFE53935); val leaf = Color(0xFF81C784); val r = 7.dp.toPx(); val stem = 30.dp.toPx()
+            // notes sit on the stave: (position across, which line/space, kind) kind 0 = quaver, 1 = two joined, 2 = sharp then quaver
+            val notes = listOf(Triple(0.10f, 3.5f, 0), Triple(0.24f, 1.0f, 1), Triple(0.42f, 2.5f, 2), Triple(0.58f, 0.5f, 0), Triple(0.72f, 3.0f, 1), Triple(0.90f, 1.5f, 0))
+            for ((fx, line, kind) in notes) {
+                val x = w * fx; val y = top + line * gap + wave(x)
+                fun cherry(cx: Float, cy: Float) { drawCircle(red, r, Offset(cx, cy)); drawCircle(Color.White.copy(alpha = 0.7f), r * 0.28f, Offset(cx - r * 0.35f, cy - r * 0.35f)) }
+                if (kind == 1) {
+                    val x2 = x + 22.dp.toPx(); val y2 = top + (line + 1f) * gap + wave(x2)
+                    drawLine(Color.White, Offset(x + r, y), Offset(x + r, y - stem), 2.dp.toPx(), StrokeCap.Round)
+                    drawLine(Color.White, Offset(x2 + r, y2), Offset(x2 + r, y2 - stem), 2.dp.toPx(), StrokeCap.Round)
+                    drawLine(Color.White, Offset(x + r, y - stem), Offset(x2 + r, y2 - stem), 4.dp.toPx(), StrokeCap.Butt)   // the beam that joins two quavers
+                    cherry(x, y); cherry(x2, y2)
+                } else {
+                    drawLine(Color.White, Offset(x + r, y), Offset(x + r, y - stem), 2.dp.toPx(), StrokeCap.Round)
+                    val flag = androidx.compose.ui.graphics.Path().apply { moveTo(x + r, y - stem); cubicTo(x + r + 12.dp.toPx(), y - stem + 8.dp.toPx(), x + r + 12.dp.toPx(), y - stem + 18.dp.toPx(), x + r + 4.dp.toPx(), y - stem + 24.dp.toPx()) }
+                    drawPath(flag, Color.White, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
+                    cherry(x, y)
+                    drawLine(red, Offset(x, y - r * 0.9f), Offset(x - 4.dp.toPx(), y - r * 2.1f), 1.5.dp.toPx(), StrokeCap.Round)
+                    drawCircle(leaf, 2.6.dp.toPx(), Offset(x - 6.dp.toPx(), y - r * 2.2f))
+                    if (kind == 2) {                                            // a sharp: the semitone
+                        val sx = x - 17.dp.toPx(); val sw = 1.6.dp.toPx(); val c = Color.White
+                        drawLine(c, Offset(sx - 2.dp.toPx(), y - 8.dp.toPx()), Offset(sx - 2.dp.toPx(), y + 9.dp.toPx()), sw, StrokeCap.Round)
+                        drawLine(c, Offset(sx + 3.dp.toPx(), y - 9.dp.toPx()), Offset(sx + 3.dp.toPx(), y + 8.dp.toPx()), sw, StrokeCap.Round)
+                        drawLine(c, Offset(sx - 6.dp.toPx(), y - 1.dp.toPx()), Offset(sx + 7.dp.toPx(), y - 4.dp.toPx()), sw * 1.6f, StrokeCap.Round)
+                        drawLine(c, Offset(sx - 6.dp.toPx(), y + 5.dp.toPx()), Offset(sx + 7.dp.toPx(), y + 2.dp.toPx()), sw * 1.6f, StrokeCap.Round)
+                    }
+                }
             }
         }
-        Column(Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 22.dp, end = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 26.dp, end = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
             Text(subtitle, fontSize = 15.sp, color = Color.White.copy(alpha = 0.92f))
         }
-        Box(Modifier.align(Alignment.BottomStart).padding(24.dp).clip(RoundedCornerShape(24.dp)).background(Color.White).padding(5.dp)) { LogoMark(64.dp) }
     }
 }
 
@@ -282,5 +311,15 @@ fun ArtThumb(api: Api, url: String, size: Dp = 48.dp, modifier: Modifier = Modif
         val b = bmp
         if (b != null) androidx.compose.foundation.Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         else SvgIcon(listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = Cal.muted, sw = 1.8f)), 24f, 24f, size / 2)
+    }
+}
+
+/** The audio-wave symbol (five white bars) used on the home screen's "Analyse a song" button. */
+@Composable
+fun WaveGlyph(size: Dp, color: Color = Color.White) {
+    Canvas(Modifier.size(size)) {
+        val hs = listOf(0.05f, 0.5f, 1f, 0.5f, 0.05f); val gap = this.size.width / 5f
+        hs.forEachIndexed { i, h -> val x = gap * (i + 0.5f); val half = this.size.height * h / 2f
+            drawLine(color, Offset(x, this.size.height / 2 - half), Offset(x, this.size.height / 2 + half), this.size.width * 0.11f, StrokeCap.Round) }
     }
 }

@@ -60,6 +60,7 @@ fun fixArcs(d: String): String {
     while (i < d.length) {
         val c = d[i]
         if (c.isLetter()) { cmd = c; out.append(c).append(' '); i++; continue }
+        if (c == ' ' || c == ',') { i++; continue }
         if (cmd == 'a' || cmd == 'A') {
             val rx = num() ?: break; val ry = num() ?: break; val rot = num() ?: break
             while (i < d.length && (d[i] == ' ' || d[i] == ',')) i++
@@ -271,4 +272,20 @@ fun AutoFitLine(text: String, maxSp: Float, modifier: Modifier = Modifier, color
     var size by remember(text, maxSp) { androidx.compose.runtime.mutableFloatStateOf(maxSp) }
     Text(text, modifier.fillMaxWidth(), fontSize = size.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold, color = color,
         onTextLayout = { r -> if (r.didOverflowWidth && size > minSp) size = maxOf(minSp, size * 0.92f) })
+}
+
+
+/** A milkshake tipped on a slight angle, with motion marks round it ("Shake it up"). White on whatever colour the button is. */
+val ICON_MILKSHAKE: List<IconOp> = run {
+    val ang = Math.toRadians(-18.0); val cs = Math.cos(ang).toFloat(); val sn = Math.sin(ang).toFloat()
+    fun r(x: Float, y: Float): String { val dx = x - 12f; val dy = y - 13f; return "${12f + dx * cs - dy * sn} ${13f + dx * sn + dy * cs}" }
+    val white = Color.White
+    listOf(
+        IconOp("M${r(14.2f, 9f)} L${r(15.6f, 2.2f)}", stroke = white, sw = 1.7f),                                                   // straw
+        IconOp("M${r(6.6f, 10.4f)} C${r(6.4f, 6.2f)} ${r(17.6f, 6.2f)} ${r(17.4f, 10.4f)} Z", fill = white),                        // whipped cream
+        IconOp("M${r(6.9f, 10.2f)} L${r(17.1f, 10.2f)} L${r(15.5f, 21f)} L${r(8.5f, 21f)} Z", fill = white),                        // the glass
+        IconOp("M${r(8.0f, 14.2f)} L${r(16.0f, 14.2f)}", stroke = Color(0xFFF57C00), sw = 1.5f),                                    // a band round it
+        IconOp("M${r(2.2f, 11.5f)} L${r(4.6f, 11.5f)} M${r(1.6f, 15.2f)} L${r(4.2f, 15.2f)} M${r(2.4f, 18.8f)} L${r(4.4f, 18.8f)}", stroke = white, sw = 1.5f),     // motion marks, left
+        IconOp("M${r(19.4f, 11.5f)} L${r(21.8f, 11.5f)} M${r(19.8f, 15.2f)} L${r(22.4f, 15.2f)} M${r(19.6f, 18.8f)} L${r(21.6f, 18.8f)}", stroke = white, sw = 1.5f)  // right
+    )
 }

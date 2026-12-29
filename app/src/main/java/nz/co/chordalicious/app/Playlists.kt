@@ -102,7 +102,7 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(cur.name, { v -> change { it.copy(name = v.take(80)) } }, label = { Text("Rename this playlist") }, singleLine = true, modifier = Modifier.weight(1f),
                     leadingIcon = { SvgIcon(listOf(IconOp("M4 20h4L19 9l-4-4L4 16z", stroke = Cal.steel, sw = 2f)), 24f, 24f, 22.dp) })
-                RoundIcon(listOf(IconOp("M4 7h3l2-3h6l2 3h3v12H4zM12 10a3.5 3.5 0 100 7 3.5 3.5 0 000-7z", stroke = Color.White, sw = 1.8f)).let { listOf(IconOp("M16 3l5 5-5 5M3 11V9a4 4 0 014-4h14M8 21l-5-5 5-5M21 13v2a4 4 0 01-4 4H3", stroke = Color.White, sw = 2f)) }, "Shake it up", {
+                RoundIcon(ICON_MILKSHAKE, "Shake it up", {
                     if (shaking || cur.items.size <= 1) return@RoundIcon
 
                     val before = cur.items

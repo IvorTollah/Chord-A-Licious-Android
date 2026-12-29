@@ -764,8 +764,9 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         .padding(vertical = if (busker) 22.dp else 10.dp, horizontal = 4.dp), Alignment.Center) {
                         Text(androidx.compose.ui.text.buildAnnotatedString {
                             append(if (g.first == g.last) "${bars[g.first].num}" else "${bars[g.first].num}–${bars[g.last].num}")
-                            if (sus) { pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold)); append("  Suspect"); pop() }
                         }, fontSize = if (busker) 13.sp else 10.sp, color = Cal.muted, modifier = Modifier.align(Alignment.TopStart))
+                        if (sus) Text("Suspect", fontSize = if (busker) 10.sp else 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309), modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp, top = if (slow[g.first] != null) (if (busker) 16.dp else 12.dp) else 0.dp))
+                        g.keyTag?.let { Text(it, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC2410C), maxLines = 1, modifier = Modifier.align(Alignment.BottomStart).padding(start = 2.dp)) }
                         if (busker && on && beatsLeft != null) Text("$beatsLeft", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFB923C), modifier = Modifier.align(if (slow[g.first] != null) Alignment.BottomEnd else Alignment.TopEnd).padding(end = 2.dp))
                         slow[g.first]?.let { Text("${(it * 100).toInt()}%", fontSize = if (busker) 13.sp else 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF3B3B), modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp)) }
                         FitText(g.shown, if (busker) 34f else 19f, Modifier.padding(top = if (busker) 14.dp else 10.dp))        // long names (C#m, Am/C, F#m7) shrink to sit inside the box
@@ -891,16 +892,30 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     }
     if (showTpl) {
         val mine = templates.entries.filter { it.value.inst == webInst && it.value.tun == tunName }.sortedBy { it.value.name }
-        AlertDialog(onDismissRequest = { showTpl = false }, containerColor = Cal.panel, title = { Text("My chord templates") },
-            text = { Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("For $webInst" + if (instrument == "Guitar") ", $tunName tuning" else "", color = Cal.muted, fontSize = 12.sp)
-                if (mine.isEmpty()) Text("No templates yet. Tick the box under a chord's fingerings to make one.")
-                mine.forEach { e -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.value.name.ifBlank { e.key }, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text(e.value.mode, color = Cal.muted, fontSize = 12.sp)
-                    TextButton(onClick = { templates.remove(e.key); saveTpl() }) { Text("Remove") } } }
-            } },
-            confirmButton = { TextButton(onClick = { showTpl = false }) { Text("Done") } },
-            dismissButton = { if (mine.isNotEmpty()) TextButton(onClick = { mine.forEach { templates.remove(it.key) }; saveTpl() }) { Text("Remove all", color = Cal.bad) } })
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showTpl = false }) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Cal.panel).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF7E57C2)), Alignment.Center) { SvgIcon(listOf(IconOp("M5 3h14v18H5zM5 9h14M5 15h14M10 3v18M14 3v18", stroke = Color.White, sw = 1.8f)), 24f, 24f, 26.dp) }
+                    Column { Text("My chord templates", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Cal.text)
+                        Text("$webInst" + (if (instrument == "Guitar") ", $tunName tuning" else ""), fontSize = 13.sp, color = Cal.muted) }
+                }
+                Text("Chords you have chosen a fingering for. Every song you open uses these shapes.", fontSize = 13.sp, color = Cal.muted)
+                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (mine.isEmpty()) Text("No templates yet. Tick the box under a chord's fingerings to make one.", color = Cal.text)
+                    mine.forEach { e -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Cal.card).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(e.value.name.ifBlank { e.key }, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, modifier = Modifier.weight(1f))
+                        Text(e.value.mode, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Cal.text, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Cal.cardActive).padding(horizontal = 10.dp, vertical = 4.dp))
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFFFDE4E4)).clickable { templates.remove(e.key); saveTpl() }, Alignment.Center) { SvgIcon(listOf(IconOp("M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6", stroke = Color(0xFFD32F2F), sw = 1.8f)), 24f, 24f, 22.dp) }
+                    } }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionBtn("Cancel", Cal.cardActive, Cal.text, Modifier.weight(1f), icon = listOf(IconOp("M6 6l12 12M18 6L6 18", stroke = Cal.text, sw = 2.4f))) { showTpl = false }
+                    if (mine.isNotEmpty()) ActionBtn("Remove all", Color(0xFFFDE4E4), Color(0xFFB3261E), Modifier.weight(1f), disc = Color(0xFFD32F2F),
+                        icon = listOf(IconOp("M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6", stroke = Color.White, sw = 1.8f))) { mine.forEach { templates.remove(it.key) }; saveTpl() }
+                    ActionBtn("Done", Color(0xFF2E7D32), Color.White, Modifier.weight(1f), disc = Color.White, icon = listOf(IconOp("M5 12.5l4.5 4.5L19 7", stroke = Color(0xFF2E7D32), sw = 3f))) { showTpl = false }
+                }
+            }
+        }
     }
     // A song that is already a Favourite saves its chord edits by itself, 1.5 s after the last change (as the website does)
     val chordsNow = bars.indices.map { edits[it] ?: bars[it].chord }
@@ -1224,7 +1239,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ViewTile("Simplify" + if (!full) " 🔒" else "", simplify, Color(0xFFC8E6C9), listOf(IconOp("M5 12h14M5 7h14M5 17h8", sw = 2f)), Modifier.weight(1f)) { if (!full) needPro("Switching Simplify off") else { simplify = !simplify; if (simplify) detailed = false } }
-                    if (full && song.bars.any { it.detail != null }) ViewTile("Detailed", detailed, Color(0xFFE1BEE7), listOf(IconOp("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", sw = 1.8f)), Modifier.weight(1f)) { detailed = !detailed; if (detailed) simplify = false }
+                    if (full && song.bars.any { it.detail != null && it.detail != it.chord }) ViewTile("Detailed", detailed, Color(0xFFE1BEE7), listOf(IconOp("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", sw = 1.8f)), Modifier.weight(1f)) { detailed = !detailed; if (detailed) simplify = false }
                     else Spacer(Modifier.weight(1f))
                 }
                 note?.let { Text(it, color = Cal.bad, fontSize = 13.sp) }
@@ -1333,7 +1348,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
             oe.forEach { (k, v) -> if (k < first) edits[k] = v else if (k >= first + oldCount) edits[k + delta] = v }
             val os = slow.toMap(); slow.clear()
             os.forEach { (k, v) -> if (k < first) slow[k] = v else if (k >= first + oldCount) slow[k + delta] = v }
-            splits[oIdx] = seq; freeEdits++; close()
+            note = "Measure ${bars[first].num} now has ${seq.joinToString("  ·  ")}"; splits[oIdx] = seq; freeEdits++; close()
         }
         var door by remember(barTarget, allTarget) { mutableIntStateOf(0) }          // 0 = the three doors, 1 = Change chord, 2 = Fingering
         val myBlock = if (barTarget != null) suspects.firstOrNull { it.first <= (tg?.last ?: barTarget) && it.last >= (tg?.first ?: barTarget) } else null
@@ -1401,19 +1416,15 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         FilterChip(selected = parsed != null && parsed.root == parseChord(r)?.root, onClick = { typed = r + (parsed?.suffix ?: "") }, label = { Text(r) }) } }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(QUALITY_CHOICES) { q ->
                         FilterChip(selected = parsed != null && parsed.suffix == q, onClick = { typed = (Regex("^[A-G][#b]?").find(typed)?.value ?: "C") + q }, label = { Text(if (q.isEmpty()) "major" else q) }) } }
-                    Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(if (valid) Color(0xFF2E7D32) else Cal.cardActive).clickable(enabled = valid) { doneChange() }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), Alignment.Center) { SvgIcon(listOf(IconOp("M5 12.5l4.5 4.5L19 7", stroke = Color(0xFF2E7D32), sw = 3f)), 24f, 24f, 26.dp) }
-                        Text("Apply  " + typed.trim(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (valid) Color.White else Cal.muted)
+                    if (barTarget == null) FilterChip(selected = typed.trim() == "N.C.", onClick = { typed = "N.C." }, label = { Text("No chord") })
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ActionBtn("Cancel", Cal.cardActive, Cal.text, Modifier.weight(1f), icon = listOf(IconOp("M6 6l12 12M18 6L6 18", stroke = Cal.text, sw = 2.4f))) { close() }
+                        if (barTarget != null && tg != null) ActionBtn("Delete Chord", Color(0xFFFDE4E4), Color(0xFFB3261E), Modifier.weight(1f), disc = Color(0xFFD32F2F),
+                            icon = listOf(IconOp("M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6", stroke = Color.White, sw = 1.8f))) { editGroup(tg, "N.C."); close() }
+                        ActionBtn("Apply", if (valid) Color(0xFF2E7D32) else Cal.cardActive, if (valid) Color.White else Cal.muted, Modifier.weight(1f), disc = Color.White, enabled = valid,
+                            icon = listOf(IconOp("M5 12.5l4.5 4.5L19 7", stroke = Color(0xFF2E7D32), sw = 3f))) { doneChange() }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (barTarget != null && tg != null) {
-                            Row(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFFFDE4E4)).clickable { editGroup(tg, "N.C."); close() }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFFD32F2F)), Alignment.Center) { SvgIcon(listOf(IconOp("M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6", stroke = Color.White, sw = 1.8f)), 24f, 24f, 22.dp) }
-                                Text("Delete", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB3261E))
-                            }
-                            if ((tg.first..tg.last).any { it in edits }) FilledTonalButton(onClick = { for (i in tg.first..tg.last) edits.remove(i); close() }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Undo my edit") }
-                        } else FilterChip(selected = typed.trim() == "N.C.", onClick = { typed = "N.C." }, label = { Text("No chord") })
-                    }
+                    if (barTarget != null && tg != null && (tg.first..tg.last).any { it in edits }) FilledTonalButton(onClick = { for (i in tg.first..tg.last) edits.remove(i); close() }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Undo my edit") }
                 }
                 3 -> {
                     TopRow("Add chords")
@@ -1665,3 +1676,15 @@ fun starIconOps(filled: Boolean): List<IconOp> {
 
 /** The small line under the current lyric: the next one, but nothing before the first line has been sung. */
 fun nextLyricText(song: Song, now: Int): String = if (now < 0) "" else (song.lyrics.getOrNull(now + 1)?.text ?: "")
+
+
+/** A tall rounded action button: a small icon above one short word. Three of these sit side by side along the foot of the chord sheet. */
+@Composable
+fun ActionBtn(label: String, bg: Color, fg: Color, modifier: Modifier = Modifier, icon: List<IconOp>, disc: Color? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    Column(modifier.height(68.dp).clip(RoundedCornerShape(22.dp)).background(bg).clickable(enabled = enabled) { onClick() }.padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+        if (disc != null) Box(Modifier.size(28.dp).clip(CircleShape).background(disc), Alignment.Center) { SvgIcon(icon, 24f, 24f, 16.dp) }
+        else SvgIcon(icon, 24f, 24f, 22.dp)
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
+    }
+}
