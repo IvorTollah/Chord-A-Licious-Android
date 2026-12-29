@@ -79,9 +79,9 @@ fun RecordScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, songMode:
     }
 
     val clock = "%d:%02d".format(secs / 60, secs % 60)
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         ScreenTop(if (songMode) "Listen with Microphone" else "Record yourself", { if (state == "recording") { stopRecorder(false); state = "idle" }; stopPlayer(); onBack() })
-        if (!songMode) PlayerArt(height = 220.dp)
+        if (!songMode) PlayerArt(height = 240.dp)
         Text(when (state) { "recording" -> "Recording  $clock"; "recorded" -> "Recorded  $clock"; "working" -> if (songMode) "Working out the chords…" else "Listening to your playing…"; else -> "Ready" }, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cal.text)
         if (state == "recording") LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth(), color = Cal.good, trackColor = Cal.cardActive)
         if (state == "working") LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cal.steel, trackColor = Cal.cardActive)
@@ -89,10 +89,10 @@ fun RecordScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, songMode:
         when (state) {
             "idle" -> {
                 val go = { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start() else askMic.launch(Manifest.permission.RECORD_AUDIO) }
-                if (songMode) ListenButton("Listen", go) else ReelMachine(false, "Record", onClick = go, width = 220.dp)
+                if (songMode) ListenButton("Listen", go) else ReelMachine(false, "Record", onClick = go, width = 170.dp)
             }
             "recording" -> if (songMode) ListenButton("Stop", { stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle" }, active = true)
-                else ReelMachine(true, "Stop", onClick = { stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle" }, width = 220.dp)
+                else ReelMachine(true, "Stop", onClick = { stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle" }, width = 170.dp)
             "recorded" -> Panel(Modifier.fillMaxWidth()) {
                 val pt = androidx.compose.animation.core.rememberInfiniteTransition(label = "pb")
                 val ph by pt.animateFloat(0f, (2 * Math.PI).toFloat(), androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing)), label = "ph")

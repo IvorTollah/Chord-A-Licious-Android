@@ -397,8 +397,8 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         androidx.compose.ui.window.Dialog(onDismissRequest = dismiss) {
             val shape = RoundedCornerShape(28.dp)
             Column(Modifier.fillMaxWidth().clip(shape).background(Cal.panel).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(84.dp).clip(CircleShape).background(Color(0xFFE53935)), Alignment.Center) {
-                    SvgIcon(listOf(IconOp("M12 21s-7-4.6-9.3-9A5.2 5.2 0 0112 6.6 5.2 5.2 0 0121.3 12C19 16.4 12 21 12 21z", fill = Color.White)), 24f, 24f, 44.dp)
+                Box(Modifier.size(84.dp).clip(CircleShape).background(Color(0xFFF57C00)), Alignment.Center) {
+                    SvgIcon(listOf(IconOp("M12 6v8M12 18v.5", stroke = Color.White, sw = 3.4f)), 24f, 24f, 46.dp)
                 }
                 Text("Already saved", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cal.text)
                 Text(h.title + (if (h.artist.isNotBlank()) " · ${h.artist}" else ""), fontSize = 15.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)

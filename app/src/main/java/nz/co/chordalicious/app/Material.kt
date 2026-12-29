@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -161,17 +162,30 @@ fun PlayerArt(modifier: Modifier = Modifier, height: Dp = 230.dp) {
         drawRoundRect(shirt, Offset(w * 0.24f, h * 0.28f), Size(w * 0.24f, h * 0.32f), CornerRadius(26f))
         drawCircle(skin, h * 0.075f, Offset(w * 0.38f, h * 0.20f))
         drawArc(hair, 180f, 180f, true, Offset(w * 0.38f - h * 0.08f, h * 0.20f - h * 0.085f), Size(h * 0.16f, h * 0.14f))
-        // guitar across the lap
-        rotate(-28f, Offset(w * 0.45f, h * 0.55f)) {
-            drawRoundRect(dark, Offset(w * 0.40f, h * 0.51f), Size(w * 0.55f, h * 0.035f), CornerRadius(6f))
-            drawCircle(dark, h * 0.125f, Offset(w * 0.40f, h * 0.55f)); drawCircle(wood, h * 0.115f, Offset(w * 0.40f, h * 0.55f))
-            drawCircle(dark, h * 0.095f, Offset(w * 0.28f, h * 0.55f)); drawCircle(wood, h * 0.085f, Offset(w * 0.28f, h * 0.55f))
-            drawCircle(Color(0xFF2B1D12), h * 0.04f, Offset(w * 0.37f, h * 0.55f))
-            drawRoundRect(dark, Offset(w * 0.93f, h * 0.495f), Size(w * 0.07f, h * 0.065f), CornerRadius(6f))
+        // acoustic guitar across the lap: big lower bout, waist, smaller upper bout, sound hole, long neck and headstock
+        val k = h * 0.0040f
+        withTransform({ translate(w * 0.20f, h * 0.66f); rotate(-24f, Offset.Zero); scale(k, k, Offset.Zero) }) {
+            drawRoundRect(dark, Offset(50f, -4.5f), Size(86f, 9f), CornerRadius(3f))                                 // neck
+            drawRoundRect(dark, Offset(132f, -8f), Size(26f, 16f), CornerRadius(5f))                                 // headstock
+            for (c in listOf(-5f, 0f, 5f)) { drawCircle(Color(0xFFE2DDD2), 1.6f, Offset(138f, c)); drawCircle(Color(0xFFE2DDD2), 1.6f, Offset(152f, c)) }
+            val body = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, 0f)
+                cubicTo(0f, -34f, 40f, -34f, 38f, -18f)        // lower bout, top edge to the waist
+                cubicTo(37f, -12f, 44f, -12f, 52f, -22f)       // waist, then out to the upper bout
+                cubicTo(66f, -34f, 74f, -8f, 70f, 0f)
+                cubicTo(74f, 8f, 66f, 34f, 52f, 22f)
+                cubicTo(44f, 12f, 37f, 12f, 38f, 18f)
+                cubicTo(40f, 34f, 0f, 34f, 0f, 0f)
+                close()
+            }
+            drawPath(body, dark, style = Stroke(5f)); drawPath(body, wood)
+            drawCircle(Color(0xFF2B1D12), 8f, Offset(46f, 0f)); drawCircle(dark, 9.5f, Offset(46f, 0f), style = Stroke(2.5f))   // sound hole
+            drawRoundRect(dark, Offset(14f, -9f), Size(6f, 18f), CornerRadius(2f))                                              // bridge
+            for (c in 0 until 6) drawLine(Color(0xFFF1EBDD), Offset(14f, -2.5f + c), Offset(136f, -2.5f + c), 0.6f)
         }
         // arm
-        drawLine(shirt, Offset(w * 0.34f, h * 0.36f), Offset(w * 0.44f, h * 0.55f), 26f, StrokeCap.Round)
-        drawCircle(skin, 13f, Offset(w * 0.45f, h * 0.56f))
+        drawLine(shirt, Offset(w * 0.34f, h * 0.36f), Offset(w * 0.40f, h * 0.56f), 26f, StrokeCap.Round)
+        drawCircle(skin, 13f, Offset(w * 0.41f, h * 0.57f))
         // microphone on a stand
         drawLine(Color(0xFF455A64), Offset(w * 0.86f, h * 0.97f), Offset(w * 0.86f, h * 0.24f), 6f, StrokeCap.Round)
         drawLine(Color(0xFF455A64), Offset(w * 0.78f, h * 0.97f), Offset(w * 0.94f, h * 0.97f), 8f, StrokeCap.Round)
@@ -205,23 +219,20 @@ fun GuitarArt(modifier: Modifier = Modifier, height: Dp = 170.dp) {
     }
 }
 
-/** The logo: a cherry pie with a lattice top, in a warm tile. (Provisional: option A, until the final pie is chosen.) */
+/** The logo: cherries as the notes on a musical stave, on a teal tile (option D, without the pie). */
 @Composable
 fun LogoMark(size: Dp = 88.dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val u = this.size.width / 120f
         fun o(x: Float, y: Float) = Offset(x * u, y * u)
-        drawRoundRect(Color(0xFFFFF3E0), Offset.Zero, Size(120f * u, 120f * u), CornerRadius(36f * u))
-        drawOval(Color(0xFFC77B30), o(20f, 74f), Size(80f * u, 20f * u))
-        val crust = androidx.compose.ui.graphics.Path().apply { moveTo(20f * u, 70f * u); lineTo(100f * u, 70f * u); lineTo(94f * u, 88f * u); quadraticBezierTo(60f * u, 100f * u, 26f * u, 88f * u); close() }
-        drawPath(crust, Color(0xFFE0A04F))
-        drawOval(Color(0xFFF2B866), o(18f, 46f), Size(84f * u, 44f * u))
-        drawOval(Color(0xFFB3262E), o(26f, 50f), Size(68f * u, 32f * u))
-        for ((a, b, c, d) in listOf(listOf(34f, 60f, 86f, 72f), listOf(46f, 54f, 86f, 72f), listOf(34f, 72f, 86f, 60f), listOf(46f, 78f, 86f, 60f)))
-            drawLine(Color(0xFFF2B866), o(a, b), o(c, d), 5f * u, StrokeCap.Round)
-        drawCircle(Color(0xFFD32F2F), 8f * u, o(60f, 64f))
-        drawCircle(Color.White.copy(alpha = 0.6f), 2.2f * u, o(57f, 61f))
-        drawLine(Color(0xFF388E3C), o(60f, 57f), o(72f, 38f), 4f * u, StrokeCap.Round)
+        drawRoundRect(Color(0xFF00897B), Offset.Zero, Size(120f * u, 120f * u), CornerRadius(36f * u))
+        for (i in 0 until 5) drawLine(Color.White, o(16f, 34f + i * 9f), o(104f, 34f + i * 9f), 3f * u, StrokeCap.Round)
+        val xs = listOf(32f, 52f, 72f, 92f); val ys = listOf(86f, 62f, 80f, 56f)
+        for (k in 0 until 4) {
+            drawLine(Color.White, o(xs[k] + 8f, ys[k]), o(xs[k] + 8f, ys[k] - 40f), 3.2f * u, StrokeCap.Round)
+            drawCircle(Color(0xFFD32F2F), 9f * u, o(xs[k], ys[k]))
+            drawCircle(Color.White.copy(alpha = 0.65f), 2.6f * u, o(xs[k] - 3f, ys[k] - 3f))
+        }
     }
 }
 
@@ -242,11 +253,11 @@ fun HeroBanner(title: String, subtitle: String, modifier: Modifier = Modifier) {
                 drawLine(c, Offset(x + 12.dp.toPx(), y), Offset(x + 12.dp.toPx(), y - 34.dp.toPx()), 4.dp.toPx(), StrokeCap.Round)
             }
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.clip(RoundedCornerShape(24.dp)).background(Color.White).padding(6.dp)) { LogoMark(56.dp) }
+        Column(Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 22.dp, end = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Text(subtitle, fontSize = 15.sp, color = Color.White.copy(alpha = 0.9f))
+            Text(subtitle, fontSize = 15.sp, color = Color.White.copy(alpha = 0.92f))
         }
+        Box(Modifier.align(Alignment.BottomStart).padding(24.dp).clip(RoundedCornerShape(24.dp)).background(Color.White).padding(5.dp)) { LogoMark(64.dp) }
     }
 }
 

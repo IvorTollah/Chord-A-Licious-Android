@@ -145,8 +145,8 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     var volume by remember { mutableFloatStateOf(1f) }
     val audioMgr = remember { ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
     val sysMax = remember { audioMgr.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    var sysVol by remember { mutableFloatStateOf(audioMgr.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / sysMax) }      // the sliders show and set the phone's own media volume
-    val setSysVol: (Float) -> Unit = { v -> sysVol = v.coerceIn(0f, 1f); try { audioMgr.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(sysVol * sysMax), 0) } catch (_: Exception) {} }
+    val sysVolState = remember { mutableFloatStateOf(readSysVolume(audioMgr, sysMax)) }      // the sliders show and set the phone's own media volume
+    val setSysVol: (Float) -> Unit = { v -> sysVolState.floatValue = writeSysVolume(audioMgr, sysMax, v) }
     var shift by remember { mutableIntStateOf(0) }
     val localAudio = song.localAudio.isNotBlank()                       // analysed on this phone: the key change is done by the player itself
     val pitchNow = if (localAudio) Math.pow(2.0, shift / 12.0).toFloat() else 1f
@@ -615,7 +615,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 PillChip("Home", { onBack() }, icon = ICON_HOME.map { IconOp(it.d, it.fill, Cal.text, it.sw) })
                 PillChip("Playlists", { onHome("playlists") }, icon = listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = Cal.text, sw = 1.8f)))
                 PillChip("Files", { onHome("file") }, icon = listOf(IconOp("M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z", stroke = Cal.text, sw = 1.8f)))
-                PillChip(if (favId.isEmpty()) "Favourite" else "Saved", { if (favId.isEmpty()) saveDlg = true else favMenu = true }, icon = listOf(IconOp("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", fill = if (favId.isEmpty()) null else Cal.text, stroke = Cal.text, sw = 1.8f)))
+                PillChip(if (favId.isEmpty()) "Favourite" else "Saved", { if (favId.isEmpty()) saveDlg = true else favMenu = true }, icon = starIconOps(favId.isNotEmpty()))
                 PillChip("Share", shareClick, icon = listOf(IconOp("M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5", stroke = Cal.text, sw = 1.8f)))
                 CastButton(castTv, Modifier.size(44.dp))
             }
@@ -630,7 +630,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 if (counting > 0) Text("$counting", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Cal.steel, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 else if (song.lyrics.isNotEmpty()) {
                     AutoFitLine(if (lyricNow >= 0) song.lyrics[lyricNow].text else "♪", if (compact) 13f else 14f, minSp = 8f)
-                    Text(if (lyricNow >= 0) song.lyrics.getOrNull(lyricNow + 1)?.text ?: "" else "", fontSize = if (compact) 10.sp else 11.sp, color = Cal.muted, maxLines = 1)
+                    Text(nextLyricText(song, lyricNow), fontSize = if (compact) 10.sp else 11.sp, color = Cal.muted, maxLines = 1)
                 } else Text(if (song.recording) "No synced lyrics for this song." else "No synced lyrics for this song. Press and hold here to search for them.", color = Cal.muted, fontSize = 13.sp)
             } else if (counting > 0) Text("$counting", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Cal.steel, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             DropdownMenu(expanded = lyricMenu, onDismissRequest = { lyricMenu = false }) {                  // press and hold the lyrics: the same two choices as in Play settings
@@ -815,11 +815,11 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).height(24.dp).border(1.dp, pillB, RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 17.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Vol", fontWeight = FontWeight.SemiBold, fontSize = 9.sp, modifier = Modifier.clickable { levelCard = "vol" })
-                        SilverProgress(sysVol, { setSysVol(it) }, {}, Modifier.weight(1f).height(14.dp), onTap = { levelCard = "vol" })
+                        SilverProgress(sysVolState.floatValue, { setSysVol(it) }, {}, Modifier.weight(1f).height(14.dp), onTap = { levelCard = "vol" })
                     }
                     Row(Modifier.weight(1f).height(24.dp).border(1.dp, pillB, RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 17.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Tempo ${(speed * 100).toInt()}%", fontWeight = FontWeight.SemiBold, fontSize = 9.sp, maxLines = 1, modifier = Modifier.clickable { levelCard = "tempo" })
-                        SilverProgress((if (speed <= 1f) 0.5f * (speed - 0.5f) / 0.5f else 0.5f + 0.5f * (speed - 1f) / 1f).coerceIn(0f, 1f), { speed = (Math.round((if (it <= 0.5f) 0.5f + it else 1f + (it - 0.5f) * 2f) * 20) / 20f).coerceIn(0.5f, 2f); if (playing) applySpeed() }, {}, Modifier.weight(1f).height(14.dp), onTap = { levelCard = "tempo" })
+                        SilverProgress(tempoToPos(speed), { speed = tempoFromPos(it); if (playing) applySpeed() }, {}, Modifier.weight(1f).height(14.dp), onTap = { levelCard = "tempo" })
                     }
                     NavBtn(onClick = { panelMin = true }, modifier = Modifier.size(30.dp), padH = 0.dp) { c -> Text("▾", color = c, fontSize = 16.sp) }
                 }
@@ -915,7 +915,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
         } catch (e: ApiError) { saveMsg = e.msg } catch (e: Exception) { saveMsg = "Couldn't save your changes (" + (e.message ?: e.javaClass.simpleName) + ")." }
         saving = false
     }
-    if (levelCard == "vol") LevelCard("Volume", sysVol, 0f, 1f, 0.01f, listOf(0f, 0.25f, 0.5f, 0.75f, 1f), { setSysVol(it) }, { levelCard = "" })
+    if (levelCard == "vol") LevelCard("Volume", sysVolState.floatValue, 0f, 1f, 0.01f, listOf(0f, 0.25f, 0.5f, 0.75f, 1f), { setSysVol(it) }, { levelCard = "" })
     if (levelCard == "tempo") LevelCard("Tempo", speed.coerceAtMost(2f), 0.5f, 2f, 0.01f, listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f), { speed = it; if (playing) applySpeed() }, { levelCard = "" })
     if (favMenu) AlertDialog(onDismissRequest = { favMenu = false }, containerColor = Cal.panel,
         title = { Text(titleOv ?: song.title) },
@@ -1644,3 +1644,24 @@ private fun YtFloatingFrame(modifier: Modifier, hidden: Boolean = false, content
         content()
     }
 }
+
+
+/** The tempo slider has 100% in the middle: half the track is 50-100%, the other half 100-200%. */
+fun tempoToPos(speed: Float): Float = (if (speed <= 1f) speed - 0.5f else 0.5f + (speed - 1f) * 0.5f).coerceIn(0f, 1f)
+fun tempoFromPos(p: Float): Float {
+    val raw = if (p <= 0.5f) 0.5f + p else 1f + (p - 0.5f) * 2f
+    return (Math.round(raw * 20f) / 20f).coerceIn(0.5f, 2f)
+}
+fun readSysVolume(am: android.media.AudioManager, max: Int): Float = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max
+fun writeSysVolume(am: android.media.AudioManager, max: Int, v: Float): Float {
+    val c = v.coerceIn(0f, 1f)
+    try { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.round(c * max), 0) } catch (_: Exception) {}
+    return c
+}
+fun starIconOps(filled: Boolean): List<IconOp> {
+    val d = "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"
+    return if (filled) listOf(IconOp(d, Cal.text, Cal.text, 1.8f)) else listOf(IconOp(d, null, Cal.text, 1.8f))
+}
+
+/** The small line under the current lyric: the next one, but nothing before the first line has been sung. */
+fun nextLyricText(song: Song, now: Int): String = if (now < 0) "" else (song.lyrics.getOrNull(now + 1)?.text ?: "")
