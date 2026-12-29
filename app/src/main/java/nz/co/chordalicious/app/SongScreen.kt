@@ -115,7 +115,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     var pos by remember { mutableStateOf(0.0) }
     var dur by remember { mutableStateOf(song.duration) }
     var dragging by remember { mutableStateOf(false) }
-    var audioMsg by remember { mutableStateOf<String?>(if (song.audioUrl.isBlank() && song.localAudio.isBlank()) (if (song.linkUrl.isNotBlank()) "No audio in the app for this song (copyright). Press play to run the chords in time, and play along with your own copy." else "No audio for this song. Press play to run the chords in time.") else "Loading the audio…") }
+    var audioMsg by remember { mutableStateOf<String?>(if (song.audioUrl.isBlank() && song.localAudio.isBlank()) (if (song.linkUrl.contains("youtu")) "Audio source is from YouTube - Key adjustment is not possible" else if (song.linkUrl.isNotBlank()) "No audio in the app for this song (copyright). Press play to run the chords in time, and play along with your own copy." else "No audio for this song. Press play to run the chords in time.") else "Loading the audio…") }
     var loadedOnce by remember { mutableStateOf(false) }
     // A song with no audio in the app (copyright) can still be played through silently: the chords run in time so you can play along to your own music
     val silent = player == null && audioMsg != null && audioMsg != "Loading the audio…" && audioMsg != "Shifting the audio to the new key..."
@@ -617,6 +617,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 PillChip("Files", { onHome("file") }, icon = listOf(IconOp("M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z", stroke = Cal.text, sw = 1.8f)))
                 PillChip(if (favId.isEmpty()) "Favourite" else "Saved", { if (favId.isEmpty()) saveDlg = true else favMenu = true }, icon = starIconOps(favId.isNotEmpty()))
                 PillChip("Share", shareClick, icon = listOf(IconOp("M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5", stroke = Cal.text, sw = 1.8f)))
+                PillChip("Print/PDF", { if (!printing) printDlg = true }, icon = ICON_PRINT.map { IconOp(it.d, it.fill, if (it.fill == null) Cal.text else it.stroke, it.sw) })
                 CastButton(castTv, Modifier.size(44.dp))
             }
             }
@@ -1238,8 +1239,12 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                     ViewTile(if (hideLyrics) "Show lyrics" else "Hide lyrics", hideLyrics, Color(0xFFFFE0B2), ICON_EYE, Modifier.weight(1f)) { hideLyrics = !hideLyrics }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ViewTile("Simplify" + if (!full) " 🔒" else "", simplify, Color(0xFFC8E6C9), listOf(IconOp("M5 12h14M5 7h14M5 17h8", sw = 2f)), Modifier.weight(1f)) { if (!full) needPro("Switching Simplify off") else { simplify = !simplify; if (simplify) detailed = false } }
-                    if (full && song.bars.any { it.detail != null && it.detail != it.chord }) ViewTile("Detailed", detailed, Color(0xFFE1BEE7), listOf(IconOp("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", sw = 1.8f)), Modifier.weight(1f)) { detailed = !detailed; if (detailed) simplify = false }
+                    ViewTile("Simplify" + if (!full) " 🔒" else "", simplify, Color(0xFFC8E6C9), listOf(IconOp("M5 12h14M5 7h14M5 17h8", sw = 2f)), Modifier.weight(1f)) { if (!full) needPro("Switching Simplify off") else { simplify = !simplify; if (simplify) detailed = false
+                        val n = bars.indices.count { edits[it] == null && bars[it].chord.contains("/") }
+                        android.widget.Toast.makeText(ctx, if (simplify) (if (n == 0) "Simplify on: no chords needed changing" else "Simplify on: $n measure${if (n == 1) "" else "s"} simplified (slash chords made plain)") else "Simplify off: $n measure${if (n == 1) "" else "s"} back to full chords", android.widget.Toast.LENGTH_SHORT).show() } }
+                    if (full && song.bars.any { it.detail != null && it.detail != it.chord }) ViewTile("Detailed", detailed, Color(0xFFE1BEE7), listOf(IconOp("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", sw = 1.8f)), Modifier.weight(1f)) { detailed = !detailed; if (detailed) simplify = false
+                        val n = bars.indices.count { edits[it] == null && bars[it].detail != null && bars[it].detail != bars[it].chord }
+                        android.widget.Toast.makeText(ctx, if (detailed) "Detailed on: $n chord${if (n == 1) "" else "s"} changed to a fuller version" else "Detailed off: $n chord${if (n == 1) "" else "s"} back to the basic version", android.widget.Toast.LENGTH_SHORT).show() }
                     else Spacer(Modifier.weight(1f))
                 }
                 note?.let { Text(it, color = Cal.bad, fontSize = 13.sp) }

@@ -102,6 +102,7 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(cur.name, { v -> change { it.copy(name = v.take(80)) } }, label = { Text("Rename this playlist") }, singleLine = true, modifier = Modifier.weight(1f),
                     leadingIcon = { SvgIcon(listOf(IconOp("M4 20h4L19 9l-4-4L4 16z", stroke = Cal.steel, sw = 2f)), 24f, 24f, 22.dp) })
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 RoundIcon(ICON_MILKSHAKE, "Shake it up", {
                     if (shaking || cur.items.size <= 1) return@RoundIcon
 
@@ -120,7 +121,9 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
                         shaking = false
                     }
                 
-                }, bg = if (!shaking && cur.items.size > 1) Color(0xFFF57C00) else Color(0xFFB0B0B0))
+                }, bg = if (!shaking && cur.items.size > 1) Color(0xFFF57C00) else Color(0xFFB0B0B0), iconScale = 0.72f)
+                    Text("Shake", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
+                }
                 if (cur.orig.isNotEmpty()) RoundIcon(listOf(IconOp("M3 12a9 9 0 109-9M3 4v5h5", stroke = Color.White, sw = 2.2f)), "Restore old order", {
 
                     change { p ->
@@ -138,16 +141,18 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
                 if (q.isNotBlank() && !searchHit(q, it.title, it.artist)) return@forEachIndexed
                 Panel(Modifier.fillMaxWidth().clickable(enabled = tmp == null) { onPlay(cur.items, i) }, pad = 10.dp, space = 2.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("${i + 1}", color = Cal.muted, modifier = Modifier.width(22.dp))
+                        Text("${i + 1}", color = Cal.muted, modifier = Modifier.width(16.dp), fontSize = 13.sp)
                         ArtThumb(api, artById[it.id] ?: "", 48.dp)
                         Column(Modifier.weight(1f)) {
-                            Text(it.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
-                            if (it.artist.isNotBlank()) Text(it.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1)
+                            Text(it.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                            if (it.artist.isNotBlank()) Text(it.artist, color = Cal.muted, fontSize = 11.sp, maxLines = 1)
                         }
-                        val sm = Modifier.size(34.dp, 30.dp)
+                        val sm = Modifier.size(28.dp, 28.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         NavBtn(onClick = { if (i > 0) change { p -> p.copy(items = p.items.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }) } }, modifier = sm, enabled = i > 0 && tmp == null) { c -> Text("▲", color = c, fontSize = 12.sp) }
                         NavBtn(onClick = { if (i < cur.items.size - 1) change { p -> p.copy(items = p.items.toMutableList().also { l -> l.add(i + 1, l.removeAt(i)) }) } }, modifier = sm, enabled = i < cur.items.size - 1 && tmp == null) { c -> Text("▼", color = c, fontSize = 12.sp) }
                         NavBtn(onClick = { change { p -> p.copy(items = p.items.filterIndexed { k, _ -> k != i }) } }, modifier = sm) { c -> Text("✕", color = c, fontSize = 12.sp) }
+                        }
                     }
                 }
             }

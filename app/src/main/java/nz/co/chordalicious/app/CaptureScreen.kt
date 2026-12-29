@@ -181,7 +181,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
     }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenTop("Direct audio", { if (phase == "idle") onBack() else { teardown(); phase = "idle" } })
+        ScreenTop(if (video.isNotBlank()) "Analysing your link" else "Direct audio", { if (phase == "idle") onBack() else { teardown(); phase = "idle" } })
         if (phase == "idle") {
             val isVideo = video.isNotBlank()
             Panel(Modifier.fillMaxWidth()) {

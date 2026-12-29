@@ -50,8 +50,8 @@ fun ScreenTop(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifie
 
 /** A round icon button (used for the carousel menus and headers). */
 @Composable
-fun RoundIcon(ops: List<IconOp>, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 48.dp, bg: Color = Cal.card, vw: Float = 24f, vh: Float = 24f) {
-    Box(modifier.size(size).clip(CircleShape).background(bg).clickable { onClick() }, Alignment.Center) { SvgIcon(ops, vw, vh, size * 0.5f) }
+fun RoundIcon(ops: List<IconOp>, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 48.dp, bg: Color = Cal.card, vw: Float = 24f, vh: Float = 24f, iconScale: Float = 0.5f) {
+    Box(modifier.size(size).clip(CircleShape).background(bg).clickable { onClick() }, Alignment.Center) { SvgIcon(ops, vw, vh, size * iconScale) }
 }
 
 /** A pill in a scrolling row: an icon and a short word. */
