@@ -200,16 +200,8 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                         }
                     }
                     var named by remember { mutableStateOf(false) }
-                    if (!named) Row(Modifier.fillMaxWidth().height(84.dp).shadow(3.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(Color(0xFFF6F1E4)).clickable { named = true }, verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(14.dp).fillMaxHeight().background(Color(0xFFE53935))); Box(Modifier.width(8.dp).fillMaxHeight().background(Color(0xFFFB8C00))); Box(Modifier.width(8.dp).fillMaxHeight().background(Color(0xFFFDD835)))
-                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                            Text("A", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF3E2723))
-                            Text("Add the song name", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF3E2723))
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF8D6E63)))
-                        }
-                        Box(Modifier.padding(end = 12.dp).size(40.dp).clip(CircleShape).background(Color(0xFF3E2723)), Alignment.Center) { SvgIcon(listOf(IconOp("M4 20h4L19 9l-4-4L4 16z", stroke = Color.White, sw = 2f)), 24f, 24f, 22.dp) }
-                    }
-                    else {
+                    CassetteTape(title, artist) { named = !named }
+                    if (named) {
                         OutlinedTextField(title, { title = it }, label = { Text("Song title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(artist, { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }

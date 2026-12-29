@@ -323,3 +323,41 @@ fun WaveGlyph(size: Dp, color: Color = Color.White) {
             drawLine(color, Offset(x, this.size.height / 2 - half), Offset(x, this.size.height / 2 + half), this.size.width * 0.11f, StrokeCap.Round) }
     }
 }
+
+
+/** A classic cassette tape: dark body, cream label with a rainbow stripe, two spools in a window. The song name is written on its index line. */
+@Composable
+fun CassetteTape(title: String, artist: String, onClick: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(340f / 226f).clickable { onClick() }) {
+        val k = maxWidth.value / 340f
+        Canvas(Modifier.fillMaxSize()) {
+            val u = size.width / 340f
+            fun r(x: Float, y: Float, w: Float, h: Float, c: Color, rad: Float = 0f) = drawRoundRect(c, Offset(x * u, y * u), androidx.compose.ui.geometry.Size(w * u, h * u), androidx.compose.ui.geometry.CornerRadius(rad * u))
+            fun c(x: Float, y: Float, rr: Float, col: Color) = drawCircle(col, rr * u, Offset(x * u, y * u))
+            val cream = Color(0xFFFBEBDD); val dark = Color(0xFF2C2C2C)
+            r(4f, 6f, 332f, 214f, Color(0xFF3A3A3A), 16f)
+            r(16f, 16f, 308f, 140f, cream, 8f)
+            listOf(Color(0xFFE53935), Color(0xFFFB8C00), Color(0xFFFDD835), Color(0xFF7CB342), Color(0xFF1E9DD6)).forEachIndexed { i, col -> r(16f, 64f + i * 10f, 308f, 10f, col) }
+            r(64f, 46f, 212f, 72f, dark, 14f)
+            c(96f, 82f, 20f, Color(0xFFEEEEEE)); c(96f, 82f, 7f, Color(0xFF444444)); c(244f, 82f, 20f, Color(0xFFEEEEEE)); c(244f, 82f, 7f, Color(0xFF444444))
+            r(132f, 56f, 76f, 52f, cream, 8f); r(136f, 60f, 68f, 44f, Color(0xFF4E2F1C), 6f); r(160f, 60f, 20f, 44f, cream)
+            val line = Color(0xFF9A8A80)
+            drawLine(line, Offset(26f * u, 140f * u), Offset(312f * u, 140f * u), u); drawLine(line, Offset(26f * u, 152f * u), Offset(312f * u, 152f * u), u)
+            val base = androidx.compose.ui.graphics.Path().apply { moveTo(88f * u, 160f * u); lineTo(252f * u, 160f * u); lineTo(272f * u, 210f * u); lineTo(68f * u, 210f * u); close() }
+            drawPath(base, dark)
+            c(118f, 190f, 6f, cream); c(222f, 190f, 6f, cream); r(144f, 178f, 12f, 12f, cream, 2f); r(184f, 178f, 12f, 12f, cream, 2f); c(170f, 168f, 4f, Color(0xFF555555))
+            for ((x, y) in listOf(26f to 26f, 314f to 26f, 26f to 206f, 314f to 206f)) c(x, y, 4.5f, Color(0xFF555555))
+            c(296f, 127f, 11f, Color(0xFF3E2723))
+            val pen = androidx.compose.ui.graphics.Path().apply { moveTo(291f * u, 132f * u); lineTo(292f * u, 128.5f * u); lineTo(297.5f * u, 123f * u); lineTo(300f * u, 125.5f * u); lineTo(294.5f * u, 131f * u); close() }
+            drawPath(pen, Color.White, style = Stroke(1.3f * u))
+        }
+        val ink = Color(0xFF3E2723)
+        @Composable fun T(t: String, x: Float, y: Float, sp: Float, w: Float = 0f, weight: FontWeight = FontWeight.Normal, col: Color = ink) =
+            Text(t, fontSize = (sp * k).sp, fontWeight = weight, color = col, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.offset(x = (x * k).dp, y = ((y - sp * 0.95f) * k).dp).then(if (w > 0f) Modifier.width((w * k).dp) else Modifier))
+        T("SIDE", 26f, 36f, 11f, col = Color(0xFF333333)); T("A", 52f, 40f, 28f, weight = FontWeight.Medium, col = Color(0xFF222222)); T("90", 256f, 40f, 26f, weight = FontWeight.Medium, col = Color(0xFF222222))
+        T("INDEX", 26f, 134f, 10f, col = Color(0xFF555555))
+        if (title.isBlank()) T("Add the song name", 70f, 136f, 17f, 205f) else T(title, 70f, 136f, 17f, 205f, FontWeight.Medium)
+        if (artist.isNotBlank()) T(artist, 26f, 150f, 12f, 270f, col = Color(0xFF6D4C41))
+    }
+}
