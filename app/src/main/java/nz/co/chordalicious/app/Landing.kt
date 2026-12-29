@@ -54,7 +54,7 @@ fun BrandPill(modifier: Modifier = Modifier) {
         .border(2.5.dp, Brush.horizontalGradient(listOf(Color(0xFFF1F5F9), Color(0xFF8A99B0), Color(0xFFE2E8F0), Color(0xFF8A99B0), Color(0xFFF1F5F9))), shape).padding(start = 10.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Image(painterResource(R.drawable.badge), contentDescription = "Chord-A-Licious", modifier = Modifier.size(68.dp))
-        Text("Chord-A-Licious", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF1F5F9), maxLines = 1, softWrap = false, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+        Text("Chord-A-Licious", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
     }
 }
 
@@ -71,25 +71,25 @@ fun ChordOfTheMoment(modifier: Modifier = Modifier) {
         if (!pager.isScrollInProgress) pager.animateScrollToPage(pager.settledPage + 1, animationSpec = tween(900, easing = FastOutSlowInEasing))
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("CHORD OF THE MOMENT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8), letterSpacing = 1.6.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(start = 4.dp))
+        Text("CHORD OF THE MOMENT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Cal.muted, letterSpacing = 1.6.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(start = 4.dp))
         HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 12.dp) { p ->
             val c = CHORD_FACTS[order[p % n]]
             val shape = remember(c.name) { shapeFor(c.name.replace("♯", "#").replace("♭", "b"), Phrasing.Open) }
             val card = RoundedCornerShape(18.dp)
             Box(Modifier.fillMaxWidth(), Alignment.Center) {                      // a playing card: portrait, bright silver edge, the name in two corners
-                Box(Modifier.width(236.dp).height(330.dp).shadow(14.dp, card, ambientColor = Color(0xFFE2E8F0), spotColor = Color(0xFFE2E8F0)).clip(card)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF1B2A4A), Color(0xFF0F182B))))
-                    .border(2.5.dp, Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFA9B8CF), Color(0xFFF1F5F9))), card)) {
+                Box(Modifier.width(236.dp).height(330.dp).shadow(4.dp, card).clip(card)
+                    .background(androidx.compose.ui.graphics.SolidColor(Cal.card))
+                    .border(1.dp, Cal.border, card)) {
                     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
                         if (shape != null) ChordDiagram(c.name, shape, false, width = 110.dp, highlight = true)
                         else Text(c.name, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, modifier = Modifier.padding(vertical = 24.dp))
-                        Text(c.fact, fontSize = 14.sp, color = Color(0xFFF1F5F9), textAlign = TextAlign.Center, lineHeight = 19.sp)
-                        if (c.made) Text("* OK we made this up", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                        Text(c.fact, fontSize = 14.sp, color = Cal.text, textAlign = TextAlign.Center, lineHeight = 19.sp)
+                        if (c.made) Text("* OK we made this up", fontSize = 11.sp, color = Cal.muted)
                     }
                 }
             }
         }
-        Text("‹  swipe for another chord  ›", fontSize = 12.sp, color = Color(0xFF94A3B8), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text("‹  swipe for another chord  ›", fontSize = 12.sp, color = Cal.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -97,8 +97,9 @@ fun ChordOfTheMoment(modifier: Modifier = Modifier) {
 @Composable
 private fun AnalysingBar() {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        androidx.compose.material3.LinearProgressIndicator(color = Cal.steel, trackColor = Color(0xFF1E293B), modifier = Modifier.width(220.dp))
-        Text("This should take 20–30 seconds", fontSize = 14.sp, color = Color(0xFF94A3B8), textAlign = TextAlign.Center)
+        ReelMachine(true, "", width = 190.dp)
+        androidx.compose.material3.LinearProgressIndicator(color = Cal.steel, trackColor = Cal.cardActive, modifier = Modifier.width(220.dp))
+        Text("About 30 seconds", fontSize = 14.sp, color = Cal.muted, textAlign = TextAlign.Center)
     }
 }
 
@@ -112,12 +113,12 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = 
         val pulse by t.animateFloat(0.9f, 1.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
         val ring by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "ring")
         val progress = mic?.let { (it.heardMs / (it.totalS * 1000f)).coerceIn(0f, 1f) }
-        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xF2060B14), Color(0xF20B1D2E), Color(0xF2060B14)))).padding(24.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.SolidColor(Cal.bg)).padding(24.dp)) {
             if (maxWidth > maxHeight) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Box(Modifier.weight(0.8f), Alignment.Center) { ListeningBadge(ring, pulse, 190.dp, 96.dp, progress) }
                     Column(Modifier.weight(1.4f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text(if (analysing) "Analysing chords in the background…" else if (mic != null) "Listening for a song…" else "Listening to your song…", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF1F5F9), textAlign = TextAlign.Center)
+                        Text(if (analysing) "Working out your chords" else if (mic != null) "Listening…" else "Listening…", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(10.dp))
                         if (analysing) AnalysingBar() else if (mic != null) MicPanel(mic, 44.dp) else ListeningBars(phase, 56.dp)
                         Spacer(Modifier.height(10.dp))
@@ -130,7 +131,7 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = 
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     ListeningBadge(ring, pulse, 220.dp, 112.dp, progress)
                     Spacer(Modifier.height(20.dp))
-                    Text(if (analysing) "Analysing chords in the background…" else if (mic != null) "Listening for a song…" else "Listening to your song…", fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFF1F5F9), textAlign = TextAlign.Center)
+                    Text(if (analysing) "Working out your chords" else if (mic != null) "Listening…" else "Listening…", fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
                     if (analysing) AnalysingBar() else if (mic != null) MicPanel(mic, 64.dp) else ListeningBars(phase, 96.dp)
                     Spacer(Modifier.height(22.dp))
@@ -149,16 +150,16 @@ private fun ListeningBadge(ring: Float, pulse: Float, size: androidx.compose.ui.
         Canvas(Modifier.fillMaxSize()) {
             if (progress != null) {                              // the countdown: a ring that empties as the microphone's time runs out
                 val w = 9.dp.toPx(); val d = this.size.minDimension - w
-                drawArc(Color(0x33CBD5E1), -90f, 360f, false, Offset(w / 2, w / 2), Size(d, d), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                drawArc(Cal.cardActive, -90f, 360f, false, Offset(w / 2, w / 2), Size(d, d), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
                 val left = 1f - progress
-                drawArc(if (left > 0.2f) GREEN else Color(0xFFFFB020), -90f, 360f * left, false, Offset(w / 2, w / 2), Size(d, d), style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                drawArc(if (left > 0.2f) Cal.steel else Color(0xFFB45309), -90f, 360f * left, false, Offset(w / 2, w / 2), Size(d, d), style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
             }
             if (progress == null) for (k in 0..2) {             // rings that spread out from the badge and fade
                 val f = (ring + k / 3f) % 1f
                 drawCircle((if (k == 1) GREEN else Cal.steel).copy(alpha = (1f - f) * 0.5f), this.size.minDimension / 2 * (0.5f + 0.5f * f), center, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
             }
         }
-        Image(painterResource(R.drawable.badge), contentDescription = null, modifier = Modifier.size(badge).scale(pulse))
+        Box(Modifier.size(badge * 1.1f).scale(pulse).clip(androidx.compose.foundation.shape.CircleShape).background(Cal.steel), Alignment.Center) { SvgIcon(listOf(IconOp("M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM6 11a6 6 0 0012 0M12 17v4", stroke = Color.White, sw = 2f)), 24f, 24f, badge * 0.55f) }
     }
 }
 
@@ -178,7 +179,7 @@ private fun ListeningBars(phase: Float, height: androidx.compose.ui.unit.Dp) {
                 val y = size.height - (r + 1) * (seg + sgap) + sgap
                 val f = r / (rows - 1f)                                  // 0 at the bottom, 1 at the top
                 val on = r < lit || r == peak - 1
-                val c = if (on) Color(0xFF7F8EA6).let { lo -> Color(lo.red + (0.97f - lo.red) * f, lo.green + (0.98f - lo.green) * f, lo.blue + (0.99f - lo.blue) * f) } else Color(0x1ACBD5E1)
+                val c = if (on) Color(0xFF7F8EA6).let { lo -> Color(lo.red + (0.97f - lo.red) * f, lo.green + (0.98f - lo.green) * f, lo.blue + (0.99f - lo.blue) * f) } else Cal.cardActive
                 drawRoundRect(c, Offset(x, y), Size(bw, seg), CornerRadius(1.5.dp.toPx()))
             }
         }
@@ -199,10 +200,10 @@ private fun MicPanel(m: MicState, height: androidx.compose.ui.unit.Dp) {
     val quiet = !m.checking && m.heardMs > 4000 && hist.takeLast(30.coerceAtMost(hist.size)).max() < 0.12f
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(if (m.checking) "Checking…" else "$left", fontSize = if (m.checking) 30.sp else 44.sp, fontWeight = FontWeight.ExtraBold, color = if (left <= 5 && !m.checking) Color(0xFFFFB020) else Color(0xFFF1F5F9))
-            if (!m.checking) Text(" s left", fontSize = 18.sp, color = Color(0xFF94A3B8), modifier = Modifier.padding(bottom = 7.dp))
+            Text(if (m.checking) "Checking…" else "$left", fontSize = if (m.checking) 30.sp else 44.sp, fontWeight = FontWeight.ExtraBold, color = if (left <= 5 && !m.checking) Color(0xFFB45309) else Color(0xFFF1F5F9))
+            if (!m.checking) Text(" s left", fontSize = 18.sp, color = Cal.muted, modifier = Modifier.padding(bottom = 7.dp))
         }
-        Text(if (m.checking) "The microphone is off now." else "The microphone is on for ${m.totalS} seconds only,\nthen it switches itself off.", fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFF94A3B8), textAlign = TextAlign.Center)
+        Text(if (m.checking) "The microphone is off now." else "Microphone on for ${m.totalS} s only", fontSize = 14.sp, lineHeight = 19.sp, color = Cal.muted, textAlign = TextAlign.Center)
         val ignore = tick
         Canvas(Modifier.fillMaxWidth().height(height)) {
             val n = hist.size; val gap = 5.dp.toPx(); val bw = (size.width - gap * (n - 1)) / n
@@ -213,11 +214,11 @@ private fun MicPanel(m: MicState, height: androidx.compose.ui.unit.Dp) {
                 for (r in 0 until rows) {
                     val y = size.height - (r + 1) * (seg + sgap) + sgap
                     val f = r / (rows - 1f)
-                    val c = if (r < lit) (if (f > 0.8f) Color(0xFFFF5A4D) else if (f > 0.55f) Color(0xFFFFB020) else GREEN) else Color(0x1ACBD5E1)
+                    val c = if (r < lit) (if (f > 0.8f) Color(0xFFFF5A4D) else if (f > 0.55f) Color(0xFFB45309) else Cal.good) else Cal.cardActive
                     drawRoundRect(c, Offset(x, y), Size(bw, seg), CornerRadius(1.5.dp.toPx()))
                 }
             }
         }
-        if (quiet) Text("Very quiet. Hold the phone closer to the speaker, or turn the music up.", fontSize = 14.sp, color = Color(0xFFFFB020), textAlign = TextAlign.Center)
+        if (quiet) Text("Very quiet: move closer", fontSize = 14.sp, color = Color(0xFFB45309), textAlign = TextAlign.Center)
     }
 }

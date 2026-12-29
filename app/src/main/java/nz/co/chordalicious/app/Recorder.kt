@@ -74,56 +74,52 @@ fun RecordScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, songMode:
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { if (state == "recording") { stopRecorder(false); state = "idle" }; stopPlayer(); onBack() }) { Text("‹ Back") }
-            Text(if (songMode) "Analyse a playing song" else "Record yourself", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    val clock = "%d:%02d".format(secs / 60, secs % 60)
+    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        ScreenTop(if (songMode) "Listen with Microphone" else "Record yourself", { if (state == "recording") { stopRecorder(false); state = "idle" }; stopPlayer(); onBack() })
+        if (!songMode) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GuitarArt(height = 190.dp)
+            ReelMachine(running = state == "recording" || playing || state == "working", label = "", width = 190.dp)
         }
-        Panel(Modifier.fillMaxWidth()) {
-            if (songMode) {
-                Text("Play the song on another device or a speaker, hold this phone close to it, then press Start recording. Press Stop when the song finishes (up to 10 minutes). Headphones won't work, and a quiet room helps.", color = Cal.muted, fontSize = 13.sp)
-                Text("Heads up: the microphone also hears the room and the speaker's own sound, so the chords will be less accurate than a song analysed from a file or on the website. Treat them as a good starting point.", color = androidx.compose.ui.graphics.Color(0xFFFBBF24), fontSize = 13.sp)
-            } else Text("Play one chord at a time and let each ring for a moment. A quiet room, a steady tempo and a clean (unprocessed) sound give the best results.", color = Cal.muted, fontSize = 13.sp)
-            val clock = "%d:%02d".format(secs / 60, secs % 60)
-            Text(when (state) { "recording" -> "Recording…  $clock"; "recorded" -> "Recorded  $clock"; "working" -> if (songMode) "Working out the chords…" else "Listening to your playing…"; else -> "Ready" }, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            if (state == "recording") LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth(), color = Cal.good, trackColor = Cal.cardActive)
-            if (state == "working") LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cal.steel, trackColor = Cal.cardActive)
-            msg?.let { Text(it, color = Cal.bad) }
-            when (state) {
-                "idle" -> Button(modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
-                    if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start() else askMic.launch(Manifest.permission.RECORD_AUDIO)
-                }) { Text("● Start recording") }
-                "recording" -> Button(modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Cal.bad), onClick = {
-                    stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle"
-                }) { Text("■ Stop") }
-                "recorded" -> {
-                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                        if (playing) stopPlayer() else try {
-                            val mp = MediaPlayer(); mp.setDataSource(file.absolutePath); mp.prepare(); mp.setOnCompletionListener { playing = false }; mp.start(); player = mp; playing = true
-                        } catch (e: Exception) { msg = "Couldn't play that back." }
-                    }) { Text(if (playing) "■ Stop playback" else "▶ Listen back") }
-                    if (songMode) {
-                        OutlinedTextField(title, { title = it }, label = { Text("Song title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(artist, { artist = it }, label = { Text("Artist (helps find the lyrics)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    } else OutlinedTextField(title, { title = it }, label = { Text("Name for this recording") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(modifier = Modifier.fillMaxWidth().height(52.dp), enabled = !songMode || title.isNotBlank(), onClick = {
-                        stopPlayer(); state = "working"; msg = null
-                        scope.launch {
-                            try {
-                                if (songMode) {
-                                    val t = title.replace(Regex("[^\\p{L}\\p{N} _()'&,.!-]"), "").trim().ifBlank { "Song from the microphone" }
-                                    val a = artist.replace(Regex("[^\\p{L}\\p{N} _()'&,.!-]"), "").trim()
-                                    val nm = (if (a.isBlank()) t else "$a - $t") + ".m4a"        // the file's name carries the title and artist, as for any imported file
-                                    onSong(api.analyse(android.net.Uri.fromFile(file), nm).copy(recording = false))
-                                } else onSong(api.analyseRecording(file, title))
-                            }
-                            catch (e: ApiError) { msg = e.msg; state = "recorded" }
-                            catch (e: Exception) { msg = "That didn't work (" + (e.message ?: e.javaClass.simpleName) + "). Check your connection and try again."; state = "recorded" }
-                        }
-                    }) { Text(if (songMode) "Analyse song" else "Analyse recording") }
-                    TextButton(onClick = { stopPlayer(); secs = 0; state = "idle" }) { Text("Record again") }
-                }
+        Text(when (state) { "recording" -> "Recording  $clock"; "recorded" -> "Recorded  $clock"; "working" -> if (songMode) "Working out the chords…" else "Listening to your playing…"; else -> "Ready" }, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cal.text)
+        if (state == "recording") LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth(), color = Cal.good, trackColor = Cal.cardActive)
+        if (state == "working") LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cal.steel, trackColor = Cal.cardActive)
+        msg?.let { Text(it, color = Cal.bad) }
+        when (state) {
+            "idle" -> {
+                val go = { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start() else askMic.launch(Manifest.permission.RECORD_AUDIO) }
+                if (songMode) ListenButton("Listen", go) else ReelMachine(false, "Record", onClick = go, width = 220.dp)
             }
+            "recording" -> if (songMode) ListenButton("Stop", { stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle" }, active = true)
+                else ReelMachine(true, "Stop", onClick = { stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle" }, width = 220.dp)
+            "recorded" -> Panel(Modifier.fillMaxWidth()) {
+                ReelMachine(playing, if (playing) "Stop" else "Play back", Modifier.align(Alignment.CenterHorizontally), onClick = {
+                    if (playing) stopPlayer() else try {
+                        val mp = MediaPlayer(); mp.setDataSource(file.absolutePath); mp.prepare(); mp.setOnCompletionListener { playing = false }; mp.start(); player = mp; playing = true
+                    } catch (e: Exception) { msg = "Couldn't play that back." }
+                }, width = 200.dp)
+                if (songMode) {
+                    OutlinedTextField(title, { title = it }, label = { Text("Song title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(artist, { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                } else OutlinedTextField(title, { title = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(modifier = Modifier.fillMaxWidth().height(52.dp), enabled = !songMode || title.isNotBlank(), onClick = {
+                    stopPlayer(); state = "working"; msg = null
+                    scope.launch {
+                        try {
+                            if (songMode) {
+                                val t = title.replace(Regex("[^\\p{L}\\p{N} _()'&,.!-]"), "").trim().ifBlank { "Song from the microphone" }
+                                val a = artist.replace(Regex("[^\\p{L}\\p{N} _()'&,.!-]"), "").trim()
+                                val nm = (if (a.isBlank()) t else "$a - $t") + ".m4a"
+                                onSong(api.analyse(android.net.Uri.fromFile(file), nm).copy(recording = false))
+                            } else onSong(api.analyseRecording(file, title))
+                        }
+                        catch (e: ApiError) { msg = e.msg; state = "recorded" }
+                        catch (e: Exception) { msg = "That didn't work. Check your connection and try again."; state = "recorded" }
+                    }
+                }) { Text(if (songMode) "Analyse song" else "Analyse recording") }
+                TextButton(onClick = { stopPlayer(); secs = 0; state = "idle" }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Record again") }
+            }
+            "working" -> ReelMachine(true, "", width = 200.dp)
         }
     }
 }

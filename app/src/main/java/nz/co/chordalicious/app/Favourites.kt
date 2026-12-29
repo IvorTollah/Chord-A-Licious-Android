@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -183,13 +187,19 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
     suspend fun load() { try { favs = api.favourites() } catch (e: ApiError) { msg = e.msg; favs = emptyList() } catch (e: Exception) { msg = "Couldn't reach the server."; favs = emptyList() } }
     LaunchedEffect(Unit) { load() }
     androidx.activity.compose.BackHandler { onBack() }
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹ Back") }
-            Text("Favourites", fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = onPlaylists) { Text("♫ Playlists") }
-            Spacer(Modifier.width(8.dp))
-            SearchButton(q.isNotBlank()) { searching = true }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("fav_ui", android.content.Context.MODE_PRIVATE) }
+    var sortBy by remember { mutableIntStateOf(prefs.getInt("sort", 0)) }                 // 0 A-Z, 1 Z-A, 2 most songs, 3 fewest songs, 4 recently used
+    val sortNames = listOf("A to Z", "Z to A", "Most songs", "Fewest songs", "Recently used")
+    fun recents(): List<String> = (prefs.getString("recent", "") ?: "").split(",").filter { it.isNotEmpty() }
+    fun noteUsed(id: String) { prefs.edit().putString("recent", (listOf(id) + recents().filter { it != id }).take(200).joinToString(",")).apply() }
+    val palette = listOf(Color(0xFFE53935), Color(0xFFFB8C00), Color(0xFF43A047), Color(0xFF1E88E5), Color(0xFF8E24AA), Color(0xFF00897B), Color(0xFFD81B60), Color(0xFF6D4C41))
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ScreenTop("Favourites", onBack)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillChip("Playlists", onPlaylists, icon = listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = Cal.text, sw = 1.8f)))
+            PillChip(if (q.isBlank()) "Search" else "Search: $q", { searching = true }, selected = q.isNotBlank(), icon = listOf(IconOp("M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-5-5", stroke = Cal.text, sw = 2f)))
+            PillChip("Sort: " + sortNames[sortBy], { sortBy = (sortBy + 1) % sortNames.size; prefs.edit().putInt("sort", sortBy).apply() }, icon = listOf(IconOp("M7 20V4M3.5 7.5L7 4l3.5 3.5M17 4v16M13.5 16.5L17 20l3.5-3.5", stroke = Cal.text, sw = 1.8f)))
         }
         msg?.let { Text(it, color = Cal.bad) }
         SearchChip(q, "songs") { q = "" }
@@ -197,28 +207,45 @@ fun FavouritesScreen(api: Api, onOpen: (Song) -> Unit, onBack: () -> Unit, onPla
             favs == null || busy -> Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) { CircularProgressIndicator() }
             favs!!.isEmpty() -> Text("Nothing saved yet. Open a song, then Options → Song Info → Save to Favourites.", color = Cal.muted)
             else -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Tap a category to open it. Long-press a song to edit or delete it.", color = Cal.muted, fontSize = 12.sp)
                 var shown = favs!!.filter { searchHit(q, it.title, it.artist, it.category) }
                 if (shown.isEmpty() && q.isNotBlank()) {               // nothing has every word typed: offer the closest names
                     shown = favs!!.map { it to searchSimilarity(q, it.title, it.artist, it.category) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
-                    if (shown.isNotEmpty()) Text("No song is saved with that exact name. Songs with a similar name:", color = Cal.muted)
+                    if (shown.isNotEmpty()) Text("Similar names:", color = Cal.muted)
                 }
                 if (shown.isEmpty()) Text("No favourites match that search.", color = Cal.muted)
-                shown.groupBy { it.category.ifBlank { "Uncategorised" } }.toSortedMap(compareBy<String> { it.lowercase() }).forEach { (cat, list) ->
+                val groups = shown.groupBy { it.category.ifBlank { "Uncategorised" } }
+                val rec = recents()
+                val order = when (sortBy) {
+                    1 -> groups.keys.sortedByDescending { it.lowercase() }
+                    2 -> groups.keys.sortedWith(compareByDescending<String> { groups[it]!!.size }.thenBy { it.lowercase() })
+                    3 -> groups.keys.sortedWith(compareBy<String> { groups[it]!!.size }.thenBy { it.lowercase() })
+                    4 -> groups.keys.sortedBy { c -> groups[c]!!.minOf { f -> rec.indexOf(f.id).let { if (it < 0) 9999 else it } } }
+                    else -> groups.keys.sortedBy { it.lowercase() }
+                }
+                order.forEach { cat ->
+                    val list = groups[cat]!!
+                    val tint = palette[(cat.lowercase().hashCode() and 0x7fffffff) % palette.size]
                     val open = cat in expanded || q.isNotBlank()
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { if (open) expanded.remove(cat) else expanded.add(cat) }.padding(vertical = 10.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (open) "▾" else "▸", fontSize = 18.sp, color = Cal.steel, modifier = Modifier.width(24.dp))
-                        Text(cat, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("${list.size}", color = Cal.muted, fontSize = 14.sp)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(tint.copy(alpha = 0.16f)).clickable { if (open) expanded.remove(cat) else expanded.add(cat) }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(tint), Alignment.Center) {
+                            SvgIcon(listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = Color.White, sw = 2f)), 24f, 24f, 26.dp)
+                        }
+                        Text(cat, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Cal.text, modifier = Modifier.weight(1f), maxLines = 1)
+                        Text("${list.size}", fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.clip(CircleShape).background(tint).padding(horizontal = 10.dp, vertical = 3.dp))
+                        Text(if (open) "▾" else "▸", fontSize = 18.sp, color = Cal.text)
                     }
-                    if (open) list.sortedBy { it.title.lowercase() }.forEach { f ->
-                        Panel(Modifier.fillMaxWidth().combinedClickable(onClick = {
-                            busy = true; msg = null
+                    if (open) (if (sortBy == 4) list.sortedBy { f -> rec.indexOf(f.id).let { if (it < 0) 9999 else it } } else list.sortedBy { it.title.lowercase() }).forEach { f ->
+                        Row(Modifier.fillMaxWidth().padding(start = 18.dp).clip(RoundedCornerShape(18.dp)).background(Cal.panel).combinedClickable(onClick = {
+                            busy = true; msg = null; noteUsed(f.id)
                             scope.launch { try { onOpen(api.openFavourite(f.id)) } catch (e: ApiError) { msg = e.msg } catch (e: Exception) { msg = "Couldn't open that song." }; busy = false }
-                        }, onLongClick = { menuFor = f })) {
-                            Text(f.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                            if (f.artist.isNotBlank()) Text(f.artist, color = Cal.muted, fontSize = 13.sp)
+                        }, onLongClick = { menuFor = f }).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(5.dp).height(34.dp).clip(CircleShape).background(tint))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(f.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Cal.text, maxLines = 1)
+                                if (f.artist.isNotBlank()) Text(f.artist, color = Cal.muted, fontSize = 13.sp, maxLines = 1)
+                            }
                         }
                     }
                 }

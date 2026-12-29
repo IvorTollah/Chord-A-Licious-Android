@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.rememberScrollState
@@ -174,7 +176,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Analyse from this phone", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        ScreenTop("Direct audio", { if (phase == "idle") onBack() else { teardown(); phase = "idle" } })
         if (phase == "idle") {
             val isVideo = video.isNotBlank()
             Panel(Modifier.fillMaxWidth()) {
@@ -182,14 +184,14 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                     Text(if (title.isNotBlank()) "\u201C$title\u201D" + (if (artist.isNotBlank()) "\nby $artist" else "") else "Your song", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Text(if (checking) "Checking whether this song has been analysed before\u2026" else if (previous != null) "This song has been analysed before. Open the saved chords for free, or analyse it again to get a fresh set (costs one track)." else "Not analysed yet. It plays through Chord-A-Licious while it listens and builds the chords.", fontSize = 14.sp)
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        listOf("Click \u201CStart\u201D below", "Give Chord-A-Licious permission to use the entire screen", "Switch to the music app that will play the song you want to analyse",
-                            "Press \u201CPlay\u201D in that app \u2013 the song starts playing", "Switch back to Chord-A-Licious, your chords will appear on the screen",
-                            "When the song is complete, tap \u201CFinish\u201D for the full set of chords").forEachIndexed { n, t ->
-                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("${n + 1}.", fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8), modifier = Modifier.width(24.dp))
-                                Text(t, fontSize = 16.sp, lineHeight = 24.sp, modifier = Modifier.weight(1f))
+                    // How it works, in pictures: the music app plays, Chord-A-Licious listens, chords appear
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                        for ((i, st) in listOf(Triple("Play", Color(0xFFE53935), "M8 5v14l11-7z"), Triple("Listen", Color(0xFF1E88E5), "M3 10v4h4l5 4V6L7 10zM15 9a4 4 0 010 6M17.5 6.5a8 8 0 010 11"), Triple("Chords", Color(0xFF43A047), "M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z")).withIndex()) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.size(64.dp).clip(CircleShape).background(st.second), Alignment.Center) { SvgIcon(listOf(IconOp(st.third, fill = if (i == 0) Color.White else null, stroke = if (i == 0) null else Color.White, sw = 2f)), 24f, 24f, 34.dp) }
+                                Text(st.first, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
                             }
+                            if (i < 2) Text("\u279C", fontSize = 22.sp, color = Cal.muted)
                         }
                     }
                     var named by remember { mutableStateOf(false) }
@@ -199,8 +201,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                         OutlinedTextField(artist, { artist = it }, label = { Text("Artist") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                 }
-                Text("No microphone is used.", fontSize = 13.sp, color = Cal.muted)
-                if (isVideo) Text("Please stay in Chord-A-Licious while the song plays: leaving the app is likely to stop playback.", fontSize = 13.sp, color = Color(0xFFFFB020))
+                                if (isVideo) Text("Please stay in Chord-A-Licious while the song plays: leaving the app is likely to stop playback.", fontSize = 13.sp, color = Color(0xFFB45309))
                 Text("1 track (18c APRA AMCOS licence fee)" + (if (balance >= 0) " \u00B7 you have $balance" else ""), fontSize = 13.sp, color = Cal.muted)
                 if (balance in 0..9) BuyTracksButton(api, Modifier.fillMaxWidth(), "Running low? Buy more tracks")
             }
@@ -211,7 +212,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 BuyTracksButton(api, Modifier.fillMaxWidth(), "Buy track packs")
             }
             if (previous != null && isVideo) Button(onClick = { scope.launch { val full = try { api.liveCacheKey("yt:$video", "https://www.youtube.com/watch?v=$video") } catch (_: Exception) { null }; onSong(full ?: previous) } }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Open the saved chords", fontSize = 18.sp) }
-            Button(onClick = {
+            val startAction: () -> Unit = {
                 if (!CaptureService.supported()) err = "Listening to this phone needs Android 10 or newer."
                 else scope.launch {
                     err = null; needTracks = false
@@ -219,10 +220,11 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                     if (left == 0) needTracks = true
                     else if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) afterMic() else askMic.launch(Manifest.permission.RECORD_AUDIO)
                 }
-            }, enabled = !checking, modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = if (previous != null && isVideo) androidx.compose.material3.ButtonDefaults.outlinedButtonColors() else androidx.compose.material3.ButtonDefaults.buttonColors(),
-                border = if (previous != null && isVideo) androidx.compose.foundation.BorderStroke(1.5.dp, Cal.steel) else null) { Text(if (isVideo && previous != null) "Analyse again (1 track)" else if (isVideo) "Play and analyse" else "Start", fontSize = 18.sp) }
-            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back") }
+            }
+            if (isVideo) Button(onClick = startAction, enabled = !checking, modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = if (previous != null) androidx.compose.material3.ButtonDefaults.outlinedButtonColors() else androidx.compose.material3.ButtonDefaults.buttonColors(),
+                border = if (previous != null) androidx.compose.foundation.BorderStroke(1.5.dp, Cal.steel) else null) { Text(if (previous != null) "Analyse again (1 track)" else "Play and analyse", fontSize = 17.sp) }
+            else Box(Modifier.fillMaxWidth(), Alignment.Center) { ReelMachine(false, "Start", onClick = startAction, enabled = !checking, width = 230.dp) }
         } else {
             @Composable fun GridBlock() {
             val gridScroll = androidx.compose.foundation.rememberScrollState()
@@ -241,6 +243,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 { t, st -> if (st == 0 || (videoDur[0] > 20 && t >= videoDur[0] - 0.5)) finishNow.value() },
                 { fail("The video did not start playing here. Try another version of the song, or upload an audio file.") },
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), 0, true, { if (it > videoDur[0]) videoDur[0] = it })
+            if (video.isBlank()) Box(Modifier.fillMaxWidth(), Alignment.Center) { ReelMachine(true, "", width = 170.dp) }
             if (phase == "live") GridBlock()
             if (video.isNotBlank() && phase == "live") Panel(Modifier.fillMaxWidth()) {
                 Text(if (title.isNotBlank()) "\u266B  \u201C$title\u201D" + (if (artist.isNotBlank()) " by $artist" else "") else "\u266B  Now playing", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -251,7 +254,7 @@ fun CaptureScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, video: S
                 if (phase == "finishing") Text("Working out the final chords…", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 else {
                     Text(if (audible[0]) "Monitoring link audio - No Microphone Involved  ${heardS / 60}:${"%02d".format(heardS % 60)}" else (if (video.isNotBlank()) "Starting the song…" else "Waiting for sound… press play in the other app."), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth().height(10.dp), color = Color(0xFF19FF5C), trackColor = Color(0xFF1E293B))
+                    LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth().height(10.dp), color = Cal.good, trackColor = Cal.cardActive)
                     if (video.isBlank()) AppButtons()
                     if (!audible[0] && silentS > 80) Text(if (video.isNotBlank()) "The song did not start playing here. Try Back and another version of the song." else if (silentS > 300) BLOCKED_MSG else "Still waiting for sound. Press play in the other app.", color = Color(0xFFFFB020), fontSize = 14.sp)
                     Text("This does not use the microphone. It listens to the audio the phone is playing.", fontSize = 12.sp, color = Cal.muted)

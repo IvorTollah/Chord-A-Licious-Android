@@ -63,10 +63,9 @@ fun PlaylistsScreen(api: Api, onPlay: (List<PItem>, Int) -> Unit, onBack: () -> 
     val cur = lists.getOrNull(sel)
 
     Column(Modifier.fillMaxSize().graphicsLayer { rotationZ = jig.value; translationX = jig.value * 4f }.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹ Back") }
-            Text("Playlists", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            SearchButton(q.isNotBlank()) { searching = true }
+        ScreenTop("Playlists", onBack)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillChip(if (q.isBlank()) "Search" else "Search: $q", { searching = true }, selected = q.isNotBlank(), icon = listOf(IconOp("M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-5-5", stroke = Cal.text, sw = 2f)))
         }
         msg?.let { Text(it, color = Cal.bad) }
         SearchChip(q, "songs in this playlist") { q = "" }

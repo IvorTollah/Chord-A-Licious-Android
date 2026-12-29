@@ -213,23 +213,24 @@ fun LoginScreen(api: Api, onAbout: () -> Unit, onSignup: () -> Unit = {}, onDone
     val scope = rememberCoroutineScope(); val ctx = androidx.compose.ui.platform.LocalContext.current
     var email by remember { mutableStateOf("") }; var pw by remember { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-        Header("Chords for the music you love")
-        Spacer(Modifier.height(20.dp))
-        Panel(Modifier.fillMaxWidth()) {
-            Text("Log in", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    val W = Color.White
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
+        HeroBanner("Chord-A-Licious", "Chords for the music you love")
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             EmailField(email, { email = it }, newAccount = false, modifier = Modifier.fillMaxWidth())
             PasswordField(pw, { pw = it }, "Password", newAccount = false, modifier = Modifier.fillMaxWidth())
             err?.let { Text(it, color = Cal.bad) }
-            Button(enabled = !busy && email.isNotBlank() && pw.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
+            Button(enabled = !busy && email.isNotBlank() && pw.isNotBlank(), modifier = Modifier.fillMaxWidth().height(56.dp), onClick = {
                 busy = true; err = null
                 scope.launch { try { api.login(email.trim(), pw); onDone() } catch (e: ApiError) { err = e.msg } catch (e: Exception) { err = "Couldn't reach the server." }; busy = false }
-            }) { Text(if (busy) "Logging in…" else "Log in") }
+            }) { Text(if (busy) "Logging in…" else "Log in", fontSize = 18.sp) }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                IconTile("Free account", Color(0xFF2E9E5B), listOf(IconOp("M12 5v14M5 12h14", stroke = W, sw = 2.6f)), onSignup, Modifier.weight(1f))
+                IconTile("Forgot password", Color(0xFF1E88E5), listOf(IconOp("M7 11V8a5 5 0 0110 0v3M6 11h12v9H6z", stroke = W, sw = 2f)), { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/forgot"))) }, Modifier.weight(1f))
+                IconTile("About", Color(0xFFF57C00), listOf(IconOp("M12 11v6M12 7.5v.5M3 12a9 9 0 1018 0 9 9 0 00-18 0z", stroke = W, sw = 2.2f)), onAbout, Modifier.weight(1f))
+            }
         }
-        // Sign-up happens here; password reset stays on the website
-        TextButton(onClick = onSignup) { Text("Create a free account (30-day Pro trial)") }
-        TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/forgot"))) }) { Text("Forgot your password?") }
-        TextButton(onClick = onAbout) { Text("About Chord-A-Licious") }
     }
 }
 
@@ -392,23 +393,28 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     if (showPlaylists) { PlaylistsScreen(api, onPlay = onPlay, onBack = { showPlaylists = false; showFavs = true }); return }
     if (showFavs) { FavouritesScreen(api, onOpen = { onSong(it) }, onBack = { showFavs = false }, onPlaylists = { showFavs = false; showPlaylists = true }); return }
     hit?.let { h ->
-        AlertDialog(onDismissRequest = { hit = null; pendingUri = null; after = null }, containerColor = Cal.panel,
-            title = { Text("Already in your Favourites") },
-            text = { Text("“${h.title}”" + (if (h.artist.isNotBlank()) " by ${h.artist}" else "") + " is saved. Open the saved copy, or analyse the song again and replace it?") },
-            confirmButton = { Column(horizontalAlignment = Alignment.End) {
-                TextButton(onClick = { hit = null; pendingUri = null; after = null; busy = true; scope.launch { try { onSong(api.openFavourite(h.id)) } catch (e: Exception) { msg = msgErr(e) }; busy = false } }) { Text("Open saved copy") }
-                TextButton(onClick = { val u = pendingUri; val a = after; hit = null; pendingUri = null; after = null
-                    if (a != null) onSong(a.copy(favId = h.id, favCat = h.category)) else if (u != null) analyse(u, h.id) }) { Text(if (after != null) "Use the new analysis" else "Analyse again & replace") }
-                TextButton(onClick = { hit = null; pendingUri = null; after = null }) { Text("Cancel") }
-            } })
+        val dismiss = { hit = null; pendingUri = null; after = null }
+        androidx.compose.ui.window.Dialog(onDismissRequest = dismiss) {
+            val shape = RoundedCornerShape(28.dp)
+            Column(Modifier.fillMaxWidth().clip(shape).background(Cal.panel).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(84.dp).clip(CircleShape).background(Color(0xFFE53935)), Alignment.Center) {
+                    SvgIcon(listOf(IconOp("M12 21s-7-4.6-9.3-9A5.2 5.2 0 0112 6.6 5.2 5.2 0 0121.3 12C19 16.4 12 21 12 21z", fill = Color.White)), 24f, 24f, 44.dp)
+                }
+                Text("Already saved", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cal.text)
+                Text(h.title + (if (h.artist.isNotBlank()) " · ${h.artist}" else ""), fontSize = 15.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+                Button(onClick = { hit = null; pendingUri = null; after = null; busy = true; scope.launch { try { onSong(api.openFavourite(h.id)) } catch (e: Exception) { msg = msgErr(e) }; busy = false } }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Open saved", fontSize = 16.sp) }
+                OutlinedButton(onClick = { val u = pendingUri; val a = after; hit = null; pendingUri = null; after = null
+                    if (a != null) onSong(a.copy(favId = h.id, favCat = h.category)) else if (u != null) analyse(u, h.id) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(if (after != null) "Use new" else "Analyse again", fontSize = 16.sp) }
+                TextButton(onClick = dismiss) { Text("Cancel") }
+            }
+        }
     }
     var account by remember { mutableStateOf(false) }
     var plans by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 108.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(48.dp).clip(CircleShape).background(Cal.steel).clickable { account = true }, Alignment.Center) { Text(me.email.take(1).uppercase(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
-            Text("On the Menu Today", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Cal.text, modifier = Modifier.weight(1f).clickable { android.widget.Toast.makeText(ctx, "Chord-A-Licious version ${BuildConfig.VERSION_LABEL} (build ${BuildConfig.VERSION_CODE})", android.widget.Toast.LENGTH_LONG).show() })
+            Text("On the Menu Today", fontSize = 24.sp, maxLines = 1, fontWeight = FontWeight.Bold, color = Cal.text, modifier = Modifier.weight(1f).clickable { android.widget.Toast.makeText(ctx, "Chord-A-Licious version ${BuildConfig.VERSION_LABEL} (build ${BuildConfig.VERSION_CODE})", android.widget.Toast.LENGTH_LONG).show() })
             val orange = Color(0xFFC2410C)
             when (me.tier) {
                 "pro" -> Pill("PRO", orange, Modifier.width(72.dp), fill = Color(0x22FB923C)) { plans = true }
@@ -463,8 +469,8 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                                 if (kind == 0) GlowIcon(48.dp) { c, sz -> MicGlyph(c, sz) }
                                 else GlowOutline(listOf(IconOp("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", sw = 1.6f)), 24f, 24f, 48.dp)
                             }
-                            GlowText(if (kind == 0) "Microphone" else "Direct from another app", 14.sp, align = androidx.compose.ui.text.style.TextAlign.Center)
-                            Text(if (kind == 0) "Hear it through the room" else "YouTube and more. Clean sound, 1 track", fontSize = 11.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            GlowText(if (kind == 0) "Microphone" else "Direct audio", 14.sp, align = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(if (kind == 0) "Hear it through the room" else "Analyse audio directly from your music player", fontSize = 11.sp, color = Cal.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }
@@ -579,19 +585,33 @@ fun AccountDialog(api: Api, shown: Me, onClose: () -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(Unit) { try { me = api.me() } catch (_: Exception) {} }
     val date = if (me.ends > 0) java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(java.util.Date(me.ends * 1000)) else ""
-    AlertDialog(onDismissRequest = onClose, containerColor = Cal.panel, title = { Text("Your account") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(me.email, color = Cal.muted)
+    var code by remember { mutableStateOf("") }; var codeMsg by remember { mutableStateOf("") }; var codeBusy by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        val shape = RoundedCornerShape(28.dp)
+        Column(Modifier.fillMaxWidth().clip(shape).background(Cal.panel).verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(72.dp).clip(CircleShape).background(Cal.steel), Alignment.Center) { Text(me.email.take(1).uppercase(), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+            Text(me.email, color = Cal.muted, fontSize = 14.sp)
+            val planName = when (me.tier) { "pro" -> "PRO"; "trial" -> "PRO TRIAL"; else -> "FREE" }
+            Text(planName, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text)
             when (me.tier) {
-                "pro" -> { Text("Plan: Pro", fontWeight = FontWeight.SemiBold); if (date.isNotEmpty()) Text("Your subscription runs until $date (${me.daysLeft} days).") }
-                "trial" -> { Text("Plan: Pro free trial", fontWeight = FontWeight.SemiBold); Text("${me.daysLeft} days left" + if (date.isNotEmpty()) " — it ends on $date." else ".") }
-                else -> { Text("Plan: Free", fontWeight = FontWeight.SemiBold); Text("Go Pro for every feature and unlimited songs.", color = Cal.muted) }
+                "pro" -> if (date.isNotEmpty()) Text("Until $date · ${me.daysLeft} days", color = Cal.muted)
+                "trial" -> Text("${me.daysLeft} days left" + if (date.isNotEmpty()) " · ends $date" else "", color = Cal.muted)
+                else -> Text("Go Pro for everything", color = Cal.muted)
             }
-            Text("APRA AMCOS tracks left: ${me.tracks}", fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Cal.card).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("${me.tracks}", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text)
+                Text("tracks left", color = Cal.muted, modifier = Modifier.weight(1f))
+            }
             BuyTracksButton(api, Modifier.fillMaxWidth(), "Buy track packs", onChanged = { scope.launch { try { me = api.me() } catch (_: Exception) {} } })
-        } },
-        confirmButton = { TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/account"))) }) { Text("Manage on the website") } },
-        dismissButton = { TextButton(onClick = onClose) { Text("Close") } })
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(code, { code = it; codeMsg = "" }, singleLine = true, label = { Text("Promo code") }, modifier = Modifier.weight(1f))
+                Button(enabled = code.length >= 6 && !codeBusy, onClick = { codeBusy = true; scope.launch { codeMsg = try { api.redeemPromo(code).also { me = api.me() } } catch (e: Exception) { "Couldn't reach the server." }; codeBusy = false } }) { Text("Apply") }
+            }
+            if (codeMsg.isNotEmpty()) Text(codeMsg, fontSize = 13.sp, color = if (codeMsg.startsWith("Code accepted")) Cal.good else Cal.bad, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/account"))) }, modifier = Modifier.fillMaxWidth()) { Text("Manage on the website") }
+            TextButton(onClick = onClose) { Text("Close") }
+        }
+    }
 }
 
 

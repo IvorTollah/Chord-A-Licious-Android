@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -585,32 +586,34 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     var autoStarted by remember { mutableStateOf(false) }
     LaunchedEffect(player) { if (queue != null && player != null && !autoStarted) { autoStarted = true; togglePlay() } }          // a playlist plays each song straight away
     val headerBlock: @Composable (Boolean) -> Unit = { compact ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 art?.let { Image(it.asImageBitmap(), "Album art", Modifier.size(if (compact) 32.dp else 38.dp).clip(RoundedCornerShape(8.dp)).clickable { artBig = true }) }
                 Column(Modifier.weight(1f)) {
                     Text(titleOv ?: song.title, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = if (compact) 16.sp else 18.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)   // a long title wraps to a second line instead of being cut off
                     if (song.artist.isNotBlank()) Text(song.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
-                // the key now lives in the Options sheet: here, quick ways to another song
-                val tb = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Cal.card).border(1.dp, Cal.border, RoundedCornerShape(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(tb.clickable { onBack() }, Alignment.Center) { SvgIcon(ICON_HOME, 24f, 24f, 22.dp, tint = Cal.text) }       // back to the home screen
-                Box(tb.clickable { onHome("playlists") }, Alignment.Center) { Text("♫", color = Cal.text, fontSize = 20.sp) }
-                Box(tb.clickable { onHome("file") }, Alignment.Center) { FolderGlyph(Cal.text, 22.dp) }
-                Box(tb.clickable {
-                    if (favId.isEmpty()) { note = "Save this song to Favourites first, then you can share it." }
-                    else scope.launch {
-                        try {
-                            val url = api.makeLink(favId)
-                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(android.content.Intent.EXTRA_SUBJECT, (titleOv ?: song.title) + " on Chord-A-Licious")
-                                .putExtra(android.content.Intent.EXTRA_TEXT, "Play along with the chords for " + (titleOv ?: song.title) + (if (song.artist.isNotBlank()) " by " + song.artist else "") + ": " + url)
-                            ctx.startActivity(android.content.Intent.createChooser(send, "Share this song").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                        } catch (e: ApiError) { note = e.msg } catch (e: Exception) { note = "Couldn't make a share link: " + (e.message ?: e.javaClass.simpleName) }
-                    }
-                }, Alignment.Center) { ShareGlyph(Cal.text, 22.dp) }
-                CastButton(castTv, Modifier.size(36.dp))                                                                                  // Chromecast: the icon sits beside Share
+            }
+            val shareClick: () -> Unit = {
+                if (favId.isEmpty()) { note = "Save this song to Favourites first, then you can share it." }
+                else scope.launch {
+                    try {
+                        val url = api.makeLink(favId)
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(android.content.Intent.EXTRA_SUBJECT, (titleOv ?: song.title) + " on Chord-A-Licious")
+                            .putExtra(android.content.Intent.EXTRA_TEXT, "Play along with the chords for " + (titleOv ?: song.title) + (if (song.artist.isNotBlank()) " by " + song.artist else "") + ": " + url)
+                        ctx.startActivity(android.content.Intent.createChooser(send, "Share this song").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (e: ApiError) { note = e.msg } catch (e: Exception) { note = "Couldn't make a share link: " + (e.message ?: e.javaClass.simpleName) }
                 }
+            }
+            // the carousel under the title: swipe sideways for the quick ways to another song
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PillChip("Home", { onBack() }, icon = ICON_HOME.map { IconOp(it.d, it.fill, Cal.text, it.sw) })
+                PillChip("Playlists", { onHome("playlists") }, icon = listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = Cal.text, sw = 1.8f)))
+                PillChip("Files", { onHome("file") }, icon = listOf(IconOp("M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z", stroke = Cal.text, sw = 1.8f)))
+                PillChip("Share", shareClick, icon = listOf(IconOp("M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5", stroke = Cal.text, sw = 1.8f)))
+                CastButton(castTv, Modifier.size(44.dp))
+            }
             }
     }
     val lyricsBlock: @Composable (Boolean, Boolean) -> Unit = { compact, fill ->
@@ -754,7 +757,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                             val glow = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Cal.steel, Cal.steel), x - spread, x + spread)
                             drawRoundRect(glow, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(10.dp.toPx() - w / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(w))
                         } else Modifier.border(if (inLoop || inSlow || g.keyTag != null) 2.dp else 1.dp, if (inLoop) Color(0xFFFBBF24) else if (inSlow) Color(0xFFF87171) else if (g.keyTag != null) Color(0xFFFB923C) else if (edited) Cal.good else Cal.border, shape))
-                        .combinedClickable(onClick = { if (player != null) seek(g.start) }, onLongClick = { menuFor = gi })
+                        .combinedClickable(onClick = { if (player != null) seek(g.start) }, onLongClick = { editBar = g.first })
                         .padding(vertical = if (busker) 22.dp else 10.dp, horizontal = 4.dp), Alignment.Center) {
                         Text(androidx.compose.ui.text.buildAnnotatedString {
                             append(if (g.first == g.last) "${bars[g.first].num}" else "${bars[g.first].num}–${bars[g.last].num}")
@@ -910,7 +913,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
         saving = false
     }
     if (levelCard == "vol") LevelCard("Volume", volume, 0f, 1f, 0.01f, listOf(0f, 0.25f, 0.5f, 0.75f, 1f), { volume = it; player?.setVolume(it, it) }, { levelCard = "" })
-    if (levelCard == "tempo") LevelCard("Tempo", speed, 0.5f, 3f, 0.01f, listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f), { speed = it; if (playing) applySpeed() }, { levelCard = "" })
+    if (levelCard == "tempo") LevelCard("Tempo", speed.coerceAtMost(2f), 0.5f, 2f, 0.01f, listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f), { speed = it; if (playing) applySpeed() }, { levelCard = "" })
     if (favMenu) AlertDialog(onDismissRequest = { favMenu = false }, containerColor = Cal.panel,
         title = { Text(titleOv ?: song.title) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -992,14 +995,21 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(titleOv ?: song.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = !sideBySide))   // wide screen: the buttons sit close to the title
                 if (speed != 1f) Pill("${(speed * 100).toInt()}%", Cal.steel)
-                if (keyNow.isNotBlank()) Pill("Key $keyNow", if (keyChanged) Color(0xFFFBBF24) else Cal.muted)
-                if (sideBySide) hideBtn(Modifier.height(34.dp))
                 CastButton(castTv, Modifier.size(34.dp))
-                OutlinedButton(onClick = { busker = false }, contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(34.dp)) { Text("✕ Exit") }
+                RoundIcon(listOf(IconOp("M6 6l12 12M18 6L6 18", stroke = Cal.text, sw = 2.4f)), "Exit", { busker = false }, size = 40.dp)
             }
         }
         val lyricBar: @Composable (Modifier) -> Unit = { m ->
-            Panel(m, pad = 10.dp) { AutoFitLine(if (hideLyrics) " " else (song.lyrics.getOrNull(lyricNow)?.text ?: " "), 18f) }
+            var lm by remember { mutableStateOf(false) }
+            Box(m) {
+                Panel(Modifier.fillMaxWidth().combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = {}, onLongClick = { lm = true }), pad = 10.dp) {
+                    if (hideLyrics) Text("Lyrics hidden · press and hold", fontSize = 12.sp, color = Cal.muted) else AutoFitLine(song.lyrics.getOrNull(lyricNow)?.text ?: " ", 18f)
+                }
+                DropdownMenu(expanded = lm, onDismissRequest = { lm = false }) {
+                    if (!song.recording) DropdownMenuItem(text = { Text("Find different lyrics") }, onClick = { lm = false; lyricFind = true })
+                    DropdownMenuItem(text = { Text(if (hideLyrics) "Show lyrics" else "Hide lyrics") }, onClick = { lm = false; hideLyrics = !hideLyrics })
+                }
+            }
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!sideBySide) {
@@ -1007,7 +1017,6 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 if (buskerShape == 2) NavBtn(onClick = { buskerShape = 0 }, modifier = Modifier.height(34.dp), padH = 10.dp) { c -> Text("Chord shape", color = c, fontSize = 12.sp) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     lyricBar(Modifier.weight(1f))
-                    hideBtn(Modifier.height(44.dp).width(104.dp))
                 }
             }
             // the shape of the chord being played, and the one coming up (it can be made small, or taken away, to give the grid its room back)
@@ -1030,12 +1039,12 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         NavBtn(onClick = { buskerShape = 2 }, modifier = Modifier.size(34.dp, 30.dp)) { c -> Text("✕", color = c, fontSize = 13.sp) }
                     }
                     if (buskerShape == 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
-                        Box(Modifier.combinedClickable(onClick = {}, onDoubleClick = { if (!playing) magnify = shown(cur, nowLab) to shapeAt(cur, nowLab) })) {
+                        Box(Modifier.combinedClickable(onClick = {}, onLongClick = { editBar = cur }, onDoubleClick = { if (!playing) magnify = shown(cur, nowLab) to shapeAt(cur, nowLab) })) {
                             ChordDiagram(shown(cur, nowLab), shapeAt(cur, nowLab), left, width = nowW, highlight = true, beats = beatsLeft, capo = capo)
                         }
                         if (ni >= 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("NEXT", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, letterSpacing = 1.sp)
-                            Box(Modifier.combinedClickable(onClick = {}, onDoubleClick = { if (!playing) magnify = shown(ni, label(ni)) to shapeAt(ni, label(ni)) })) {
+                            Box(Modifier.combinedClickable(onClick = {}, onLongClick = { editBar = ni }, onDoubleClick = { if (!playing) magnify = shown(ni, label(ni)) to shapeAt(ni, label(ni)) })) {
                                 ChordDiagram(shown(ni, label(ni)), shapeAt(ni, label(ni)), left, width = if (side) nextW else 100.dp, capo = capo)
                             }
                         }
@@ -1064,7 +1073,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                 NavBtn(onClick = { seek(bars.last().start) }, modifier = nb) { c -> Text("⏭", color = c, fontSize = 15.sp) }
                 NavBtn(onClick = { muted = !muted }, modifier = nb) { c -> EarGlyph(if (muted) Cal.muted else c, muted, 22.dp) }
                 NavBtn(onClick = { speed = (Math.round((speed - 0.05f) * 20) / 20f).coerceAtLeast(0.5f); if (playing) applySpeed() }, modifier = nb) { c -> Text("−", color = c, fontSize = 16.sp) }
-                NavBtn(onClick = { speed = (Math.round((speed + 0.05f) * 20) / 20f).coerceAtMost(3f); if (playing) applySpeed() }, modifier = nb) { c -> Text("+", color = c, fontSize = 16.sp) }
+                NavBtn(onClick = { speed = (Math.round((speed + 0.05f) * 20) / 20f).coerceAtMost(2f); if (playing) applySpeed() }, modifier = nb) { c -> Text("+", color = c, fontSize = 16.sp) }
                 NavBtn(onClick = { showOptions = true }, modifier = nb) { c -> Text("⚙", color = c, fontSize = 16.sp) }
             }
         }
@@ -1199,19 +1208,21 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                     SvgIcon(ICON_COUNTIN, 48f, 40f, 34.dp); Text("Count-in", modifier = Modifier.weight(1f)); Switch(countIn, { countIn = it }, colors = silverSwitch) }
                 if (countIn) Stepper("Count-in beats", "$countBeats", locked = false, onMinus = { if (countBeats > 1) countBeats-- }, onPlus = { if (countBeats < 12) countBeats++ })
                 // one View button holds the lyrics and chord-detail options, as on the website
-                var viewMenu by remember { mutableStateOf(false) }
-                Box {
-                    OutlinedButton(onClick = { viewMenu = true }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
-                        SvgIcon(ICON_EYE, 24f, 24f, 22.dp, Cal.steel); Spacer(Modifier.width(8.dp)); Text("View Options ▾", fontSize = 15.sp) }
-                    DropdownMenu(expanded = viewMenu, onDismissRequest = { viewMenu = false }) {
-                        if (!song.recording) DropdownMenuItem(text = { Text("Find different lyrics") }, onClick = { viewMenu = false; lyricFind = true })
-                        DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(hideLyrics, null); Spacer(Modifier.width(10.dp)); Text("Hide lyrics") } },
-                            onClick = { hideLyrics = !hideLyrics })
-                        DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(simplify, null, enabled = full); Spacer(Modifier.width(10.dp)); Text("Simplify" + if (!full) " 🔒" else "") } },
-                            onClick = { if (!full) needPro("Switching Simplify off") else { simplify = !simplify; if (simplify) detailed = false } })
-                        if (full && song.bars.any { it.detail != null }) DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(detailed, null); Spacer(Modifier.width(10.dp)); Text("Detailed chords") } },
-                            onClick = { detailed = !detailed; if (detailed) simplify = false })
+                @Composable fun ViewTile(label: String, on: Boolean, tint: Color, ops: List<IconOp>, modifier: Modifier, onClick: () -> Unit) {
+                    Column(modifier.height(96.dp).clip(RoundedCornerShape(24.dp)).background(if (on) tint else Cal.card).clickable { onClick() }.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Color.White else tint.copy(alpha = 0.35f)), Alignment.Center) { SvgIcon(ops.map { IconOp(it.d, it.fill, Cal.text, it.sw) }, 24f, 24f, 24.dp) }
+                        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color(0xFF1D1B20) else Cal.text, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
                     }
+                }
+                Text("View", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Cal.muted)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!song.recording) ViewTile("Find lyrics", false, Color(0xFFBBDEFB), listOf(IconOp("M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-5-5", sw = 2f)), Modifier.weight(1f)) { lyricFind = true }
+                    ViewTile(if (hideLyrics) "Show lyrics" else "Hide lyrics", hideLyrics, Color(0xFFFFE0B2), ICON_EYE, Modifier.weight(1f)) { hideLyrics = !hideLyrics }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ViewTile("Simplify" + if (!full) " 🔒" else "", simplify, Color(0xFFC8E6C9), listOf(IconOp("M5 12h14M5 7h14M5 17h8", sw = 2f)), Modifier.weight(1f)) { if (!full) needPro("Switching Simplify off") else { simplify = !simplify; if (simplify) detailed = false } }
+                    if (full && song.bars.any { it.detail != null }) ViewTile("Detailed", detailed, Color(0xFFE1BEE7), listOf(IconOp("M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z", sw = 1.8f)), Modifier.weight(1f)) { detailed = !detailed; if (detailed) simplify = false }
+                    else Spacer(Modifier.weight(1f))
                 }
                 note?.let { Text(it, color = Cal.bad, fontSize = 13.sp) }
                 Spacer(Modifier.height(24.dp))
@@ -1368,6 +1379,8 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         val o0 = opts[optPos.coerceIn(0, opts.size - 1)]
                         Door("Fingering", "${o0.label} · ${optPos + 1} of ${opts.size}", Cal.cardActive, icon = { SvgIcon(listOf(IconOp("M5 3h14v18H5zM5 9h14M5 15h14M10 3v18M14 3v18", stroke = Cal.text, sw = 1.8f)), 24f, 24f, 24.dp) }) { door = 2 }
                     }
+                    if (barTarget != null) Door("Add chords", "Two or more in this measure", Color(0xFFDDF3E4), icon = { SvgIcon(listOf(IconOp("M12 5v14M5 12h14", stroke = Cal.text, sw = 2.4f)), 24f, 24f, 24.dp) }) { door = 3 }
+                    if (barTarget != null && tg != null) Door("Slow measure", "Practise this bit slower", Color(0xFFFFE6D5), icon = { SvgIcon(ICON_CLOCK.map { IconOp(it.d, it.fill, Cal.text, it.sw) }, 24f, 24f, 24.dp) }) { val g0 = tg; close(); slowVal = slow[g0.first] ?: 0.6f; slowFor = g0 }
                     if (deepOk) {
                         val blk = myBlock ?: (tg?.first ?: barTarget!!)..(tg?.last ?: barTarget)
                         Door("Deeper analysis", if (myBlock != null) "Measures ${bars[blk.first].num} to ${bars[blk.last].num}" else if (blk.first == blk.last) "Listen to this measure again" else "Listen to these ${blk.last - blk.first + 1} measures again",
@@ -1385,24 +1398,46 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         FilterChip(selected = parsed != null && parsed.root == parseChord(r)?.root, onClick = { typed = r + (parsed?.suffix ?: "") }, label = { Text(r) }) } }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(QUALITY_CHOICES) { q ->
                         FilterChip(selected = parsed != null && parsed.suffix == q, onClick = { typed = (Regex("^[A-G][#b]?").find(typed)?.value ?: "C") + q }, label = { Text(if (q.isEmpty()) "major" else q) }) } }
-                    Button(onClick = { doneChange() }, enabled = valid, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Apply", fontSize = 16.sp) }
-                    if (barTarget != null) {
-                        Text("ADD CHORDS (A COMMA BETWEEN EACH)", fontSize = 11.sp, color = Cal.muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(addText, { addText = it; addErr = "" }, singleLine = true, placeholder = { Text("e.g. D, C#, F#") }, modifier = Modifier.weight(1f))
-                            FilledTonalButton({ addChords() }) { Text("Add") }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = addKeep, onClick = { addKeep = true }, label = { Text("Keep $startLab, add after") })
-                            FilterChip(selected = !addKeep, onClick = { addKeep = false }, label = { Text("Replace $startLab") })
-                        }
-                        if (addErr.isNotBlank()) Text(addErr, color = Cal.bad, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(if (valid) Color(0xFF2E7D32) else Cal.cardActive).clickable(enabled = valid) { doneChange() }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), Alignment.Center) { SvgIcon(listOf(IconOp("M5 12.5l4.5 4.5L19 7", stroke = Color(0xFF2E7D32), sw = 3f)), 24f, 24f, 26.dp) }
+                        Text("Apply  " + typed.trim(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (valid) Color.White else Cal.muted)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (barTarget != null && tg != null) {
-                            FilledTonalButton(onClick = { editGroup(tg, "N.C."); close() }, modifier = Modifier.weight(1f).height(48.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFFDE4E4), contentColor = Color(0xFFB3261E))) { Text("Delete chord") }
+                            Row(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFFFDE4E4)).clickable { editGroup(tg, "N.C."); close() }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFFD32F2F)), Alignment.Center) { SvgIcon(listOf(IconOp("M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6", stroke = Color.White, sw = 1.8f)), 24f, 24f, 22.dp) }
+                                Text("Delete", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB3261E))
+                            }
                             if ((tg.first..tg.last).any { it in edits }) FilledTonalButton(onClick = { for (i in tg.first..tg.last) edits.remove(i); close() }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Undo my edit") }
                         } else FilterChip(selected = typed.trim() == "N.C.", onClick = { typed = "N.C." }, label = { Text("No chord") })
+                    }
+                }
+                3 -> {
+                    TopRow("Add chords")
+                    Text("Pick a chord, tap Add, repeat", fontSize = 13.sp, color = Cal.muted)
+                    val picked = addText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    var pick by remember(barTarget) { mutableStateOf("C") }
+                    val pp = parseChord(pick)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Cal.cardActive).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (picked.isEmpty()) Text("Nothing added yet", color = Cal.muted, fontSize = 15.sp)
+                            picked.forEachIndexed { i, c -> Text(c, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Cal.text, modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Cal.panel).clickable { addText = picked.filterIndexed { k, _ -> k != i }.joinToString(", "); addErr = "" }.padding(horizontal = 14.dp, vertical = 8.dp)) }
+                        }
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(Cal.steel).clickable { addText = (picked + pick).joinToString(", "); addErr = "" }, Alignment.Center) { SvgIcon(listOf(IconOp("M12 5v14M5 12h14", stroke = Color.White, sw = 2.6f)), 24f, 24f, 26.dp) }
+                    }
+                    Text(pick, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, modifier = Modifier.align(Alignment.CenterHorizontally))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(ROOT_CHOICES) { r ->
+                        FilterChip(selected = pp != null && pp.root == parseChord(r)?.root, onClick = { pick = r + (pp?.suffix ?: "") }, label = { Text(r) }) } }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(QUALITY_CHOICES) { q ->
+                        FilterChip(selected = pp != null && pp.suffix == q, onClick = { pick = (Regex("^[A-G][#b]?").find(pick)?.value ?: "C") + q }, label = { Text(if (q.isEmpty()) "major" else q) }) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = addKeep, onClick = { addKeep = true }, label = { Text("Keep $startLab") })
+                        FilterChip(selected = !addKeep, onClick = { addKeep = false }, label = { Text("Replace $startLab") })
+                    }
+                    if (addErr.isNotBlank()) Text(addErr, color = Cal.bad, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(if (picked.isNotEmpty()) Color(0xFF2E7D32) else Cal.cardActive).clickable(enabled = picked.isNotEmpty()) { addChords() }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White), Alignment.Center) { SvgIcon(listOf(IconOp("M5 12.5l4.5 4.5L19 7", stroke = Color(0xFF2E7D32), sw = 3f)), 24f, 24f, 26.dp) }
+                        Text("Add to measure", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (picked.isNotEmpty()) Color.White else Cal.muted)
                     }
                 }
                 else -> {

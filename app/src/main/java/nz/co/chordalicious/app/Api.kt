@@ -117,6 +117,19 @@ class Api(private val ctx: Context, private val base: String = BuildConfig.SERVE
         }
     }
 
+    /** Redeems a school / promo code (the website's /account/promo). The page it answers with is HTML, so the result is judged by whether Pro now runs longer. */
+    suspend fun redeemPromo(code: String): String = withContext(Dispatchers.IO) {
+        val before = me()
+        val form = FormBody.Builder().add("code", code.trim()).build()
+        http.newCall(Request.Builder().url("$base/account/promo").post(form).build()).execute().use { r ->
+            if (r.code == 429) return@withContext "Too many tries. Please wait a while."
+            if (r.code == 401) throw detail(r)
+        }
+        val after = me()
+        if (after.ends > before.ends || (before.tier != "pro" && after.tier == "pro")) "Code accepted. Pro is on."
+        else "That code didn't work. It may be wrong, used up or expired, or this account has already used a code."
+    }
+
     suspend fun login(email: String, password: String) = withContext(Dispatchers.IO) {
         val form = FormBody.Builder().add("email", email).add("password", password).add("next", "/me").build()
         http.newCall(Request.Builder().url("$base/login").post(form).build()).execute().use { r ->
