@@ -144,10 +144,13 @@ fun ImportTriptych(k: Float = 1f) {
 }
 
 private val SILVER_HI = Color(0xFFF1F5F9)
+/** Lets a tile colour the icons inside it; null means the ordinary text colour. */
+val LocalGlyphInk = androidx.compose.runtime.compositionLocalOf<Color?> { null }
+
 /** An icon redrawn as a glowing silver outline (a soft wide stroke under a crisp thin one). */
 @Composable
 fun GlowOutline(ops: List<IconOp>, vw: Float, vh: Float, width: Dp) {
-    val ink = Cal.text
+    val ink = LocalGlyphInk.current ?: Cal.text
     val sharp = remember(ops, ink) { ops.map { IconOp(it.d, stroke = ink, sw = 2.1f) } }
     Box(contentAlignment = Alignment.Center) { SvgIcon(sharp, vw, vh, width) }
 }
@@ -155,7 +158,7 @@ fun GlowOutline(ops: List<IconOp>, vw: Float, vh: Float, width: Dp) {
 /** A glyph in glowing silver: a soft translucent copy, a little larger, under the crisp one. */
 @Composable
 fun GlowIcon(size: Dp = 30.dp, glyph: @Composable (Color, Dp) -> Unit) {
-    Box(contentAlignment = Alignment.Center) { glyph(Cal.text, size) }
+    Box(contentAlignment = Alignment.Center) { glyph(LocalGlyphInk.current ?: Cal.text, size) }
 }
 
 /** A tall square-ish button with an icon over a small label, like the website's Favourites and Print / PDF buttons. */
