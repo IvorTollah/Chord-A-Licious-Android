@@ -10,6 +10,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.rememberScrollState
@@ -79,9 +83,18 @@ fun RecordScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, songMode:
     }
 
     val clock = "%d:%02d".format(secs / 60, secs % 60)
+    val view = androidx.compose.ui.platform.LocalView.current
+    // the Go switch: a firm thump in the hand and a short beep, like pressing a real record key
+    fun clack(stopping: Boolean) {
+        try { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) } catch (_: Exception) {}
+        try {
+            val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 70)
+            tg.startTone(if (stopping) android.media.ToneGenerator.TONE_PROP_BEEP2 else android.media.ToneGenerator.TONE_PROP_BEEP, 140)
+            scope.launch { delay(600); try { tg.release() } catch (_: Exception) {} }
+        } catch (_: Exception) {}
+    }
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         ScreenTop(if (songMode) "Listen with Microphone" else "Record yourself", { if (state == "recording") { stopRecorder(false); state = "idle" }; stopPlayer(); onBack() })
-        if (!songMode) PlayerArt(height = 150.dp)
         Text(when (state) { "recording" -> "Recording  $clock"; "recorded" -> "Recorded  $clock"; "working" -> if (songMode) "Working out the chords…" else "Listening to your playing…"; else -> "Ready" }, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Cal.text)
         if (state == "recording") LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth(), color = Cal.good, trackColor = Cal.cardActive)
         if (state == "working") LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cal.steel, trackColor = Cal.cardActive)
@@ -89,10 +102,10 @@ fun RecordScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, songMode:
         when (state) {
             "idle" -> {
                 val go = { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start() else askMic.launch(Manifest.permission.RECORD_AUDIO) }
-                if (songMode) ListenButton("Listen", go) else { Spacer(Modifier.height(28.dp)); ReelMachine(false, "Record", onClick = go, width = 270.dp) }
+                if (songMode) ListenButton("Listen", go) else RecordDeck(false) { clack(false); scope.launch { delay(300); go() } }       // the beep finishes before the microphone opens, so it is not recorded
             }
             "recording" -> if (songMode) ListenButton("Stop", { stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle" }, active = true)
-                else { Spacer(Modifier.height(28.dp)); ReelMachine(true, "Stop", onClick = { stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle" }, width = 270.dp) }
+                else RecordDeck(true) { stopRecorder(true); state = if (file.exists() && file.length() > 2000) "recorded" else "idle"; clack(true) }
             "recorded" -> Panel(Modifier.fillMaxWidth()) {
                 val pt = androidx.compose.animation.core.rememberInfiniteTransition(label = "pb")
                 val ph by pt.animateFloat(0f, (2 * Math.PI).toFloat(), androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.LinearEasing)), label = "ph")
@@ -141,3 +154,43 @@ fun RecordScreen(api: Api, onSong: (Song) -> Unit, onBack: () -> Unit, songMode:
 }
 
 private var tick = 0
+
+
+/** The record page's body: a soft rounded panel holding the reel-to-reel machine (set well down in the panel), with the Go switch beneath it. */
+@Composable
+private fun RecordDeck(running: Boolean, onSwitch: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        Box(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(32.dp)).background(Cal.cardActive).drawBehind {
+            drawCircle(Cal.steel.copy(alpha = 0.10f), size.width * 0.62f, androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.62f))
+            drawCircle(Cal.steel.copy(alpha = 0.14f), size.width * 0.42f, androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.62f))
+        }.padding(top = 56.dp, bottom = 28.dp), Alignment.Center) {
+            ReelMachine(running, "", width = 270.dp)
+        }
+        RecordSwitch(running, onSwitch)
+        Text(if (running) "Press to stop" else "Play one chord at a time, then press Go", fontSize = 14.sp, color = Cal.muted)
+    }
+}
+
+/** A mixing-desk record key: a metal bezel round a red cap that sinks when pressed and glows while recording. */
+@Composable
+fun RecordSwitch(on: Boolean, onClick: () -> Unit) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val down by src.collectIsPressedAsState()
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "glow")
+    val glow by t.animateFloat(0.35f, 0.9f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "g")
+    val sink by androidx.compose.animation.core.animateFloatAsState(if (down) 0.93f else 1f, label = "sink")
+    Box(Modifier.size(132.dp).clickable(interactionSource = src, indication = null) { onClick() }, Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val c = center; val r = size.minDimension / 2
+            if (on) drawCircle(Color(0xFFFF3B30).copy(alpha = glow * 0.35f), r)                              // red light spilling round the key
+            drawCircle(Color(0xFF2B2E33), r * 0.92f, c)                                                      // black collar
+            drawCircle(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF4F5F7), Color(0xFF8C939C)), androidx.compose.ui.geometry.Offset(c.x - r, c.y - r), androidx.compose.ui.geometry.Offset(c.x + r, c.y + r)), r * 0.84f, c)   // brushed metal bezel
+            drawCircle(Color(0xFF1B1D20), r * 0.70f, c)                                                      // the well the cap sits in
+            val cap = r * 0.62f * sink
+            drawCircle(if (on) Color(0xFFFF2D20) else Color(0xFFB3261E), cap, c)                            // the cap
+            drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color.White.copy(alpha = if (on) 0.45f else 0.30f), Color.Transparent), androidx.compose.ui.geometry.Offset(c.x - cap * 0.3f, c.y - cap * 0.4f), cap * 0.9f), cap, c)   // shine
+            drawCircle(Color(0xFF7A0F0A), cap, c, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+        }
+        Text(if (on) "STOP" else "GO", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = 1.sp)
+    }
+}

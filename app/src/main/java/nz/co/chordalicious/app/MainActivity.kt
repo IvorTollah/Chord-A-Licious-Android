@@ -590,6 +590,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 }
             }
         }
+        Spacer(Modifier.height(18.dp))
         ChordOfTheMoment(Modifier.fillMaxWidth())
         if (!me.full) {
             Panel(Modifier.fillMaxWidth()) {
