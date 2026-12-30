@@ -622,31 +622,64 @@ fun AccountDialog(api: Api, shown: Me, onLogout: () -> Unit = {}, onClose: () ->
     LaunchedEffect(Unit) { try { me = api.me() } catch (_: Exception) {} }
     val date = if (me.ends > 0) java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(java.util.Date(me.ends * 1000)) else ""
     var code by remember { mutableStateOf("") }; var codeMsg by remember { mutableStateOf("") }; var codeBusy by remember { mutableStateOf(false) }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
-        val shape = RoundedCornerShape(28.dp)
-        Column(Modifier.fillMaxWidth().clip(shape).background(Cal.panel).verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(72.dp).clip(CircleShape).background(Cal.steel), Alignment.Center) { Text(me.email.take(1).uppercase(), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
-            Text(me.email, color = Cal.muted, fontSize = 14.sp)
-            val planName = when (me.tier) { "pro" -> "PRO"; "trial" -> "PRO TRIAL"; else -> "FREE" }
-            Text(planName, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text)
-            when (me.tier) {
-                "pro" -> if (date.isNotEmpty()) Text("Until $date · ${me.daysLeft} days", color = Cal.muted)
-                "trial" -> Text("${me.daysLeft} days left" + if (date.isNotEmpty()) " · ends $date" else "", color = Cal.muted)
-                else -> Text("Go Pro for everything", color = Cal.muted)
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        @Composable fun Wash(tint: Color, wash: Color, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+            Column(modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(wash).drawBehind {
+                drawCircle(tint.copy(alpha = 0.10f), size.height * 0.9f, Offset(size.width * 0.95f, size.height * 0.1f))
+                drawCircle(tint.copy(alpha = 0.12f), size.height * 0.55f, Offset(size.width * 0.95f, size.height * 0.1f))
+            }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        }
+        Column(Modifier.fillMaxSize().background(Cal.bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Your account", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, modifier = Modifier.weight(1f))
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Cal.cardActive).clickable { onClose() }, Alignment.Center) { Text("✕", fontSize = 18.sp, color = Cal.text) }
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Cal.card).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("${me.tracks}", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text)
-                Text("tracks left", color = Cal.muted, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+                // who you are and which plan you are on
+                Wash(Cal.steel, Cal.cardActive) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.size(76.dp).shadow(8.dp, CircleShape, spotColor = Cal.steel).clip(CircleShape).background(Cal.steel), Alignment.Center) { Text(me.email.take(1).uppercase(), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold) }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(me.email, color = Cal.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            val planName = when (me.tier) { "pro" -> "PRO"; "trial" -> "PRO TRIAL"; else -> "FREE" }
+                            val (pf, pb) = when (me.tier) { "pro" -> Color(0xFFB45309) to Color(0xFFFFE3B8); "trial" -> Color(0xFF00695C) to Color(0xFFC9EEE8); else -> Color(0xFF5E5E5E) to Color(0xFFE6E6E6) }
+                            Text(planName, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = pf, modifier = Modifier.clip(CircleShape).background(pb).padding(horizontal = 14.dp, vertical = 4.dp))
+                            Text(when (me.tier) {
+                                "pro" -> if (date.isNotEmpty()) "Until $date" else "Pro"
+                                "trial" -> if (date.isNotEmpty()) "Ends $date" else "Free trial of Pro"
+                                else -> "Go Pro for everything" }, color = Cal.muted, fontSize = 13.sp)
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Wash(Color(0xFF00897B), Color(0xFFD6F0EC), Modifier.weight(1f)) {
+                        Text("${me.tracks}", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF00544A))
+                        Text("tracks left", fontSize = 13.sp, color = Color(0xFF00695C))
+                    }
+                    Wash(Color(0xFF1E88E5), Color(0xFFDCEBFB), Modifier.weight(1f)) {
+                        Text(if (me.tier == "free") "Free" else "${me.daysLeft}", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0B3C74))
+                        Text(if (me.tier == "free") "plan" else "days left", fontSize = 13.sp, color = Color(0xFF1565C0))
+                    }
+                }
+                BuyTracksButton(api, Modifier.fillMaxWidth(), "Buy track packs", onChanged = { scope.launch { try { me = api.me() } catch (_: Exception) {} } })
+                Wash(Color(0xFFD81B60), Color(0xFFFADCE7)) {
+                    Text("Promo code", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF7D1747))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(code, { code = it; codeMsg = "" }, singleLine = true, label = { Text("Enter code") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f))
+                        Button(enabled = code.length >= 6 && !codeBusy, shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD81B60)), onClick = { codeBusy = true; scope.launch { codeMsg = try { api.redeemPromo(code).also { me = api.me() } } catch (e: Exception) { "Couldn't reach the server." }; codeBusy = false } }) { Text("Apply") }
+                    }
+                    if (codeMsg.isNotEmpty()) Text(codeMsg, fontSize = 13.sp, color = if (codeMsg.startsWith("Code accepted")) Cal.good else Cal.bad)
+                }
+                Wash(Color(0xFF7E57C2), Color(0xFFE8E0F6), Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/account"))) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Manage on the website", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF3F2A78), modifier = Modifier.weight(1f))
+                        Text("›", fontSize = 24.sp, color = Color(0xFF3F2A78))
+                    }
+                }
+                Wash(Color(0xFFE53935), Color(0xFFFCE0DF), Modifier.clickable { onLogout() }) {
+                    Text("Log out", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB71C1C), modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
-            BuyTracksButton(api, Modifier.fillMaxWidth(), "Buy track packs", onChanged = { scope.launch { try { me = api.me() } catch (_: Exception) {} } })
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(code, { code = it; codeMsg = "" }, singleLine = true, label = { Text("Promo code") }, modifier = Modifier.weight(1f))
-                Button(enabled = code.length >= 6 && !codeBusy, onClick = { codeBusy = true; scope.launch { codeMsg = try { api.redeemPromo(code).also { me = api.me() } } catch (e: Exception) { "Couldn't reach the server." }; codeBusy = false } }) { Text("Apply") }
-            }
-            if (codeMsg.isNotEmpty()) Text(codeMsg, fontSize = 13.sp, color = if (codeMsg.startsWith("Code accepted")) Cal.good else Cal.bad, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SERVER}/account"))) }, modifier = Modifier.fillMaxWidth()) { Text("Manage on the website") }
-            TextButton(onClick = onLogout) { Text("Log out", color = Cal.bad, fontWeight = FontWeight.SemiBold) }
-            TextButton(onClick = onClose) { Text("Close") }
         }
     }
 }
