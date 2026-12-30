@@ -211,10 +211,10 @@ fun NavBtn(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean 
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val down by src.collectIsPressedAsState()
     val shape = RoundedCornerShape(50)
-    val bg = if (down) Cal.cardActive else active ?: if (strong) Color(0xFF1D1B20) else Color.Transparent
+    val bg = if (down) Cal.cardActive else active ?: if (strong) Cal.steel else Color.White.copy(alpha = 0.7f)
     val fg = if (strong) Color.White else if (active != null) Color(0xFF1D1B20) else Cal.text
     Box(modifier.alpha(if (enabled) 1f else 0.4f).clip(shape).background(bg)
-        .then(if (strong) Modifier else Modifier.border(1.5.dp, Cal.border, shape))
+        .then(if (strong) Modifier else Modifier.border(1.5.dp, Cal.steel.copy(alpha = 0.35f), shape))
         .clickable(interactionSource = src, indication = null, enabled = enabled) { onClick() }.padding(horizontal = padH), Alignment.Center) { content(fg) }
 }
 

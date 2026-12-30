@@ -1,6 +1,7 @@
 // Chord-A-Licious for Android - GPL-3.0-or-later
 package nz.co.chordalicious.app
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
@@ -78,7 +79,8 @@ fun CalTheme(content: @Composable () -> Unit) {
 
 /** A panel with the website's rounded, thin-bordered look. */
 @Composable
-fun Panel(modifier: Modifier = Modifier, pad: androidx.compose.ui.unit.Dp = 16.dp, space: androidx.compose.ui.unit.Dp = 10.dp, glow: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun Panel(modifier: Modifier = Modifier, pad: androidx.compose.ui.unit.Dp = 16.dp, space: androidx.compose.ui.unit.Dp = 10.dp, glow: Boolean = false, tint: Color? = null, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(24.dp)
-    Column(modifier.clip(shape).background(Cal.panel).padding(pad), verticalArrangement = Arrangement.spacedBy(space), content = content)
+    val bg = if (tint == null) androidx.compose.ui.graphics.SolidColor(Cal.panel) else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.34f).compositeOver(Cal.panel), tint.copy(alpha = 0.16f).compositeOver(Cal.panel)))
+    Column(modifier.clip(shape).background(bg).then(if (tint != null) Modifier.border(1.5.dp, tint.copy(alpha = 0.35f), shape) else Modifier).padding(pad), verticalArrangement = Arrangement.spacedBy(space), content = content)
 }

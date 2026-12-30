@@ -612,12 +612,12 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
             }
             // the carousel under the title: swipe sideways for the quick ways to another song
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PillChip("Home", { onBack() }, icon = ICON_HOME.map { IconOp(it.d, it.fill, Cal.text, it.sw) })
-                PillChip("Playlists", { onHome("playlists") }, icon = listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = Cal.text, sw = 1.8f)))
-                PillChip("Files", { onHome("file") }, icon = listOf(IconOp("M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z", stroke = Cal.text, sw = 1.8f)))
-                PillChip(if (favId.isEmpty()) "Favourite" else "Saved", { if (favId.isEmpty()) saveDlg = true else favMenu = true }, icon = starIconOps(favId.isNotEmpty()))
-                PillChip("Share", shareClick, icon = listOf(IconOp("M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5", stroke = Cal.text, sw = 1.8f)))
-                PillChip("Print/PDF", { if (!printing) printDlg = true }, icon = ICON_PRINT.map { IconOp(it.d, it.fill, if (it.fill == null) Cal.text else it.stroke, it.sw) })
+                Chip3D("Home", { onBack() }, Color(0xFF7E57C2), Color(0xFFE3D9F7), icon = ICON_HOME.map { IconOp(it.d, it.fill, Cal.text, it.sw) })
+                Chip3D("Playlists", { onHome("playlists") }, Color(0xFF00897B), Color(0xFFCDEDE8), icon = listOf(IconOp("M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z", stroke = Cal.text, sw = 1.8f)))
+                Chip3D("Files", { onHome("file") }, Color(0xFF1E88E5), Color(0xFFD3E6FA), icon = listOf(IconOp("M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z", stroke = Cal.text, sw = 1.8f)))
+                Chip3D(if (favId.isEmpty()) "Favourite" else "Saved", { if (favId.isEmpty()) saveDlg = true else favMenu = true }, Color(0xFFD81B60), Color(0xFFFAD4E2), icon = starIconOps(favId.isNotEmpty()))
+                Chip3D("Share", shareClick, Color(0xFFEF8A17), Color(0xFFFFE2B8), icon = listOf(IconOp("M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 002 2h10a2 2 0 002-2v-5", stroke = Cal.text, sw = 1.8f)))
+                Chip3D("Print/PDF", { if (!printing) printDlg = true }, Color(0xFF43A047), Color(0xFFD6EFD2), icon = ICON_PRINT.map { IconOp(it.d, it.fill, if (it.fill == null) Cal.text else it.stroke, it.sw) })
                 CastButton(castTv, Modifier.size(44.dp))
             }
             }
@@ -678,14 +678,18 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                             val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceAtMost(1f)
                             val ahead = page > playSeg                                     // the chord coming up stays big and bright so it can be learnt in advance
                             val sc = 1f - (if (ahead) 0.12f else 0.3f) * off; scaleX = sc; scaleY = sc; alpha = 1f - (if (ahead) 0.05f else 0.45f) * off
+                            val rel = ((page - pager.currentPage) - pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                            rotationZ = -3f * (1f - off) + 2f * rel                       // the playing chord leans like a tilted card, its neighbours lean the other way
+                            shadowElevation = 14.dp.toPx() * (1f - off); shape = RoundedCornerShape(16.dp); clip = false; spotShadowColor = Cal.steel; ambientShadowColor = Cal.steel
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
                         }
                         .drawBehind {                                        // the silver frame fades in as this page reaches the middle
                             val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceAtMost(1f)
                             val a = 1f - off; val r = CornerRadius(12.dp.toPx())
-                            drawRoundRect(Cal.steel.copy(alpha = 0.10f), cornerRadius = r, alpha = a)
-                            drawRoundRect(Cal.steel,
-                                cornerRadius = r, alpha = a, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                            drawRoundRect(Color.White, cornerRadius = r, alpha = a)
+                            drawCircle(Cal.steel.copy(alpha = 0.12f * a), size.width * 0.75f, Offset(size.width * 1.0f, size.height * 1.0f))
+                            drawCircle(Cal.steel.copy(alpha = 0.10f * a), size.width * 0.45f, Offset(size.width * 1.0f, size.height * 1.0f))
+                            drawRoundRect(Cal.steel, cornerRadius = r, alpha = a, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
                         }
                         .clip(gs)
                         .combinedClickable(onClick = { if (!isNow) seek(bars[first].start) }, onLongClick = { editBar = bi }, onDoubleClick = { if (!playing) magnify = shown(bi, name) to shapeAt(bi, name) })
@@ -693,7 +697,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                         // the same room above and below every diagram (the NEXT tag lives in the room above), so each one sits in the middle of the carousel
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.height(13.dp), Alignment.Center) { if (page == playSeg + 1) Text("NEXT", fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, letterSpacing = 1.sp, modifier = Modifier.wrapContentHeight(Alignment.CenterVertically, unbounded = true)) }
-                            ChordDiagram(shown(bi, name), shapeAt(bi, name), left, width = cw - 20.dp, highlight = isNow, beats = if (isNow) beatsLeft else null, capo = capo, dim = page < playSeg)
+                            ChordDiagram(shown(bi, name), shapeAt(bi, name), left, width = cw - 20.dp, highlight = isNow, beats = if (isNow) beatsLeft else null, capo = capo, dim = page < playSeg, bold = true)
                             Spacer(Modifier.height(13.dp))
                         }
                     }
@@ -750,7 +754,8 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                     val edited = (g.first..g.last).any { it in edits }
                     val sus = suspects.any { it.first <= g.last && it.last >= g.first }
                     val frac = if (on) ((pos - g.start) / (g.end - g.start).coerceAtLeast(0.1)).toFloat().coerceIn(0f, 1f) else 0f
-                    Box(Modifier.fillMaxWidth().onGloballyPositioned { boxRects[gi] = it.boundsInRoot() }.clip(shape).background(if (inLoop) Color(0xFFFFF1C9) else if (inSlow) Color(0xFFFFDADA) else if (sus) Color(0xFFFFF4D6) else Cal.card)
+                    Box(Modifier.fillMaxWidth().onGloballyPositioned { boxRects[gi] = it.boundsInRoot() }.clip(shape).background(boxBrush(if (inLoop) Color(0xFFFFF1C9) else if (inSlow) Color(0xFFFFDADA) else if (sus) Color(0xFFFFF4D6) else Cal.card))
+                        .drawBehind { boxRelief(gi, if (inLoop || inSlow || sus) Color(0xFFB45309) else Cal.steel) }
                         .then(if (sus) Modifier.drawBehind { drawLine(Color(0x8CFBBF24), Offset(0f, size.height - 2.dp.toPx()), Offset(size.width, size.height - 2.dp.toPx()), 4.dp.toPx()) } else Modifier)
                         .then(if (on) Modifier.drawBehind {            // playing: the silver wipe and ONE silver border, both over the whole box
                             val x = size.width * frac
@@ -793,7 +798,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     var levelCard by remember { mutableStateOf("") }                    // "vol" or "tempo": the big card for setting it with a finger
     var panelMin by remember { mutableStateOf(false) }                 // the control panel folded down to one row, so the chords have the room
     val controlsBlock: @Composable () -> Unit = {
-            if (panelMin) Panel(Modifier.fillMaxWidth(), pad = 6.dp, space = 2.dp) {
+            if (panelMin) Panel(Modifier.fillMaxWidth(), pad = 6.dp, space = 2.dp, tint = Cal.steel) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     val nb = Modifier.height(34.dp)
                     NavBtn(onClick = { prevBar() }, modifier = nb.weight(1f)) { c -> Text("◀", color = c, fontSize = 14.sp) }
@@ -802,7 +807,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                     Text("${clock(pos)} / ${clock(dur)}", color = Cal.muted, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 4.dp))
                     NavBtn(onClick = { panelMin = false }, modifier = Modifier.size(34.dp), padH = 0.dp) { c -> Text("▴", color = c, fontSize = 16.sp) }
                 }
-            } else Panel(Modifier.fillMaxWidth(), pad = 8.dp, space = 4.dp) {
+            } else Panel(Modifier.fillMaxWidth(), pad = 8.dp, space = 4.dp, tint = Cal.steel) {
                 note?.let { Text(it, color = if (it.startsWith("Now tap")) Color(0xFFFBBF24) else Cal.bad, fontSize = 12.sp, modifier = Modifier.clickable { note = null }) }
                 audioMsg?.takeIf { !(it.startsWith("Shifting") || it.startsWith("Loading")) }?.let { Text(it, color = Cal.muted, fontSize = 12.sp) }
                 if (!ytMode && !song.recording && song.audioUrl.isBlank() && song.localAudio.isBlank() && song.linkUrl.isBlank()) {
@@ -1700,4 +1705,20 @@ fun ActionBtn(label: String, bg: Color, fg: Color, modifier: Modifier = Modifier
         else SvgIcon(icon, 24f, 24f, 22.dp)
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
     }
+}
+
+
+/** The look of a measure box: a lighter top that settles into the box's colour, like a slightly domed tile. */
+fun boxBrush(c: Color): androidx.compose.ui.graphics.Brush =
+    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(c, Color.White, 0.55f), c, androidx.compose.ui.graphics.lerp(c, Cal.steel, 0.16f)))
+
+/** Relief for a measure box: a bright edge along the top, a shaded edge along the bottom and a soft swirl of rings whose corner changes from box to box. */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.boxRelief(seed: Int, tint: Color) {
+    val corner = when (seed % 4) { 0 -> Offset(size.width, 0f); 1 -> Offset(0f, size.height); 2 -> Offset(size.width, size.height); else -> Offset(0f, 0f) }
+    drawCircle(tint.copy(alpha = 0.07f), size.height * 1.1f, corner)
+    drawCircle(tint.copy(alpha = 0.08f), size.height * 0.75f, corner)
+    drawCircle(tint.copy(alpha = 0.09f), size.height * 0.4f, corner)
+    val w = 2.dp.toPx()
+    drawLine(Color.White.copy(alpha = 0.85f), Offset(8.dp.toPx(), w), Offset(size.width - 8.dp.toPx(), w), w, androidx.compose.ui.graphics.StrokeCap.Round)
+    drawLine(tint.copy(alpha = 0.30f), Offset(6.dp.toPx(), size.height - w * 1.2f), Offset(size.width - 6.dp.toPx(), size.height - w * 1.2f), w * 1.6f, androidx.compose.ui.graphics.StrokeCap.Round)
 }

@@ -1,6 +1,11 @@
 // Chord-A-Licious for Android - GPL-3.0-or-later
 package nz.co.chordalicious.app
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -359,5 +364,27 @@ fun CassetteTape(title: String, artist: String, onClick: () -> Unit) {
         T("INDEX", 26f, 134f, 10f, col = Color(0xFF555555))
         if (title.isBlank()) T("Add the song name", 70f, 136f, 17f, 205f) else T(title, 70f, 136f, 17f, 205f, FontWeight.Medium)
         if (artist.isNotBlank()) T(artist, 26f, 150f, 12f, 270f, col = Color(0xFF6D4C41))
+    }
+}
+
+
+/** A top-menu button that looks like a chunky key: a light top, a darker edge underneath that it sinks into when pressed, in its own colour. */
+@Composable
+fun Chip3D(label: String, onClick: () -> Unit, tint: Color, wash: Color, modifier: Modifier = Modifier, icon: List<IconOp>? = null) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val down by src.collectIsPressedAsState()
+    val shape = RoundedCornerShape(22.dp)
+    val lift = if (down) 1.dp else 4.dp
+    Box(modifier.height(48.dp).drawBehind {
+        drawRoundRect(tint.copy(alpha = 0.55f), Offset(0f, 4.dp.toPx()), Size(size.width, size.height - 4.dp.toPx()), CornerRadius(22.dp.toPx()))          // the key's side
+    }, Alignment.TopCenter) {
+        Row(Modifier.padding(top = 4.dp - lift).height(44.dp).clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(wash, Color.White, 0.65f), wash, androidx.compose.ui.graphics.lerp(wash, tint, 0.22f))))
+            .border(1.2.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White, tint.copy(alpha = 0.55f))), shape)
+            .clickable(interactionSource = src, indication = null) { onClick() }.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icon != null) SvgIcon(icon, 24f, 24f, 20.dp)
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.lerp(tint, Color.Black, 0.45f), maxLines = 1)
+        }
     }
 }
