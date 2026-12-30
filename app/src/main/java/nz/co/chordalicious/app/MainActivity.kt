@@ -243,6 +243,8 @@ fun LoginScreen(api: Api, onAbout: () -> Unit, onSignup: () -> Unit = {}, onDone
     }
 }
 
+private var homeCardIdx = 0   // which home card was showing last
+
 @Composable
 fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, onLogout: () -> Unit, onRefresh: () -> Unit = {}, onPlay: (List<PItem>, Int) -> Unit = { _, _ -> }, startAction: String = "", onStarted: () -> Unit = {}) {
     val scope = rememberCoroutineScope(); val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -263,11 +265,13 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
     // recognise a song playing nearby: listen through the microphone and ask the server's recognition database
     var listening by remember { mutableStateOf(false) }; var heardS by remember { mutableIntStateOf(0) }
     var idJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var recogniseIdle by remember { mutableStateOf(false) }          // the Recognise page, waiting for the person to press the microphone
+    var stopNow by remember { mutableStateOf(false) }                // the microphone was pressed a second time: stop listening and check what was heard
     var retryMsg by remember { mutableStateOf<String?>(null) }        // why recognising failed, with a "Try again?" offer
     var micLevel by remember { mutableFloatStateOf(0f) }; var heardMs by remember { mutableIntStateOf(0) }; var micChecking by remember { mutableStateOf(false) }
     val LISTEN_S = 30
     fun startRecognise() {
-        msg = null; retryMsg = null; listening = true; heardS = 0; heardMs = 0; micLevel = 0f; micChecking = false
+        msg = null; retryMsg = null; stopNow = false; recogniseIdle = false; listening = true; heardS = 0; heardMs = 0; micLevel = 0f; micChecking = false
         idJob = scope.launch {
             var rec: android.media.AudioRecord? = null
             try {
@@ -295,7 +299,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 var sawBusy = false; var noNet = false
                 fun send(snap: ByteArray) = scope.launch { try { val h = api.identify(snap); if (h.match) found = h else if (h.busy) sawBusy = true; noNet = false } catch (e: ApiError) { failure = e.msg } catch (_: Exception) { noNet = true } finally { working = false } }
                 var gotAny = false
-                while (found == null && failure == null && out.size() < sr * 2 * LISTEN_S) {
+                while (found == null && failure == null && !stopNow && out.size() < sr * 2 * LISTEN_S) {
                     val n = withContext(Dispatchers.IO) { mic.read(chunk, 0, chunk.size) }
                     if (n < 0) throw ApiError("The microphone stopped working.")
                     if (n > 0) {
@@ -344,7 +348,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         }
     }
     val askMicId = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) startRecognise() else msg = "Chord-A-Licious needs the microphone to recognise a song. You can allow it in the phone's settings."
+        if (ok) recogniseIdle = true else msg = "Chord-A-Licious needs the microphone to recognise a song. You can allow it in the phone's settings."
     }
     var showLink by remember { mutableStateOf(false) }         // open a song from a YouTube link (only songs already analysed on the website)
     var showImport by remember { mutableStateOf(false) }       // the Import a Song chooser: audio file or YouTube link
@@ -518,12 +522,13 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                 TextButton(onClick = { showImport = false }) { GlowText("Cancel", 16.sp, weight = FontWeight.SemiBold) }
             }
         }
-        if (listening) ListeningOverlay("Hold your phone close to the music", mic = MicState(LISTEN_S, heardMs, micLevel, micChecking)) {
+        if (recogniseIdle && !listening) RecogniseIdle(onStart = { startRecognise() }, onClose = { recogniseIdle = false })
+        if (listening) ListeningOverlay("Hold your phone close to the music", mic = MicState(LISTEN_S, heardMs, micLevel, micChecking), onStop = if (micChecking) null else { { stopNow = true } }) {
             idJob?.cancel(); idJob = null; listening = false
         }
         retryMsg?.let { why ->
             AlertDialog(onDismissRequest = { retryMsg = null }, title = { Text("Try again?") }, text = { Text(why) },
-                confirmButton = { TextButton(onClick = { retryMsg = null; if (me.full) startRecognise() }) { Text("Try again") } },
+                confirmButton = { TextButton(onClick = { retryMsg = null; if (me.full) recogniseIdle = true }) { Text("Try again") } },
                 dismissButton = { TextButton(onClick = { retryMsg = null }) { Text("Close") } })
         }
         queueLinkAsk?.let { l -> QueueOfferDialog(api, l) { queueLinkAsk = null } }
@@ -539,7 +544,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             HomeCard("Analyse a song", Cal.steel, Cal.cardActive, !busy && !listening, { analyseGo() }) { WaveGlyph(64.dp) },
             HomeCard("Recognise" + if (me.full) "" else " 🔒", Color(0xFF00897B), Color(0xFFD6F0EC), !busy && !listening, {
                 if (!me.full) msg = "Recognising a song is part of Pro."
-                else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) startRecognise()
+                else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) recogniseIdle = true
                 else askMicId.launch(android.Manifest.permission.RECORD_AUDIO)
             }) { androidx.compose.runtime.CompositionLocalProvider(LocalGlyphInk provides white) { GlowIcon(64.dp) { c, s -> EarGlyph(c, false, s) } } },
             HomeCard("Import", Color(0xFF1E88E5), Color(0xFFDCEBFB), !busy, { msg = null; showImport = true }) {
@@ -551,8 +556,11 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             HomeCard("Playlists", Color(0xFF7E57C2), Color(0xFFE8E0F6), !busy, { plHome = true; showPlaylists = true }) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalGlyphInk provides white) { GlowOutline(listOf(IconOp("M4 6h11M4 11h7M4 16h5M17 17V5l4-1v11M17 17a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z", sw = 1.6f)), 24f, 24f, 64.dp) } }
         )
-        val pager = androidx.compose.foundation.pager.rememberPagerState { cards.size }
-        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 12.dp) { i ->
+        val half = Int.MAX_VALUE / 2
+        val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = half - half % cards.size + homeCardIdx) { Int.MAX_VALUE }
+        LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { homeCardIdx = it % cards.size } }   // remembered for when the person comes back to the home screen
+        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 12.dp) { page ->
+            val i = page % cards.size
             val c = cards[i]
             Box(Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(32.dp)).background(c.wash).clickable(enabled = c.enabled) { c.onClick() }, Alignment.Center) {
                 Box(Modifier.size(250.dp).clip(CircleShape).background(c.tint.copy(alpha = 0.10f)))
@@ -561,7 +569,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
                     Box(Modifier.size(128.dp).shadow(10.dp, CircleShape, spotColor = c.tint).clip(CircleShape).background(c.tint), Alignment.Center) { c.icon() }
                     Text(c.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
                 }
-                Text(if (i < cards.size - 1) "swipe for more  ›" else "‹  swipe back", fontSize = 12.sp, color = Cal.muted, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 12.dp))
+                Text("swipe for more  ›", fontSize = 12.sp, color = Cal.muted, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 12.dp))
                 Row(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     cards.indices.forEach { d -> Box(Modifier.size(if (d == i) 8.dp else 6.dp).clip(CircleShape).background(if (d == i) c.tint else c.tint.copy(alpha = 0.3f))) }
                 }
@@ -597,6 +605,8 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             SvgIcon(listOf(IconOp("M4 11l8-7 8 7v9h-5v-6H9v6H4z", stroke = Cal.text, sw = 2f)), 24f, 24f, 22.dp); Text("Home", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Cal.text)
         }
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !busy) { showFavs = true }, Alignment.Center) { GlowIcon(24.dp) { c, s -> HeartGlyph(c, s) } }
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !busy) { plHome = true; showPlaylists = true }, Alignment.Center) {
+            GlowOutline(listOf(IconOp("M4 6h11M4 11h7M4 16h5M17 17V5l4-1v11M17 17a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z", sw = 1.6f)), 24f, 24f, 24.dp) }
         Box(Modifier.size(48.dp).clip(CircleShape).clickable { account = true }, Alignment.Center) { SvgIcon(listOf(IconOp("M19.4 13a7.5 7.5 0 000-2l2-1.5-2-3.4-2.3.9a7.6 7.6 0 00-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 00-1.7 1l-2.3-.9-2 3.4L6.6 11a7.5 7.5 0 000 2l-2 1.5 2 3.4 2.3-.9c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.3.9 2-3.4z", stroke = Cal.text, sw = 1.7f), IconOp("M12 9a3 3 0 100 6 3 3 0 000-6z", stroke = Cal.text, sw = 1.7f)), 24f, 24f, 26.dp) }
     }
     }

@@ -2,6 +2,7 @@
 // The home screen's brand pill, the "Chord of the moment" carousel and the "listening to your song" overlay.
 package nz.co.chordalicious.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -106,7 +107,7 @@ private fun AnalysingBar() {
 /** A full-screen "listening" scene: a pulsing badge, dancing equaliser bars and the rock-and-roll quips, with a Cancel button.
  *  Upright it stacks everything in a column; on its side the badge sits on the left and the words, bars and button on the right, so nothing is pushed off the screen. */
 @Composable
-fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = null, onCancel: () -> Unit) {
+fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = null, onStop: (() -> Unit)? = null, onCancel: () -> Unit) {
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         val t = rememberInfiniteTransition(label = "listen")
         val phase by t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "phase")
@@ -116,26 +117,28 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = 
         BoxWithConstraints(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.SolidColor(Cal.bg)).padding(24.dp)) {
             if (maxWidth > maxHeight) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Box(Modifier.weight(0.8f), Alignment.Center) { ListeningBadge(ring, pulse, 190.dp, 96.dp, progress, analysing) }
+                    Box(Modifier.weight(0.8f), Alignment.Center) { ListeningBadge(ring, pulse, 190.dp, 96.dp, progress, analysing, onStop) }
                     Column(Modifier.weight(1.4f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text(if (analysing) "Working out your chords" else if (mic != null) "Listening…" else "Listening…", fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(10.dp))
                         if (analysing) AnalysingBar() else if (mic != null) MicPanel(mic, 44.dp) else ListeningBars(phase, 56.dp)
                         Spacer(Modifier.height(10.dp))
                         Text(quip, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Cal.steel, textAlign = TextAlign.Center, minLines = 2)
+                        if (onStop != null) Text("Press the microphone again to stop", fontSize = 13.sp, color = Cal.muted, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(12.dp))
                         OutlinedButton(onClick = onCancel, modifier = Modifier.width(180.dp).height(44.dp)) { Text("Cancel", fontSize = 16.sp) }
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    ListeningBadge(ring, pulse, 220.dp, 112.dp, progress, analysing)
+                    ListeningBadge(ring, pulse, 220.dp, 112.dp, progress, analysing, onStop)
                     Spacer(Modifier.height(20.dp))
                     Text(if (analysing) "Working out your chords" else if (mic != null) "Listening…" else "Listening…", fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, color = Cal.text, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
                     if (analysing) AnalysingBar() else if (mic != null) MicPanel(mic, 64.dp) else ListeningBars(phase, 96.dp)
                     Spacer(Modifier.height(22.dp))
                     Text(quip, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Cal.steel, textAlign = TextAlign.Center, minLines = 2, modifier = Modifier.padding(horizontal = 12.dp))
+                    if (onStop != null) Text("Press the microphone again to stop", fontSize = 14.sp, color = Cal.muted, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(26.dp))
                     OutlinedButton(onClick = onCancel, modifier = Modifier.width(180.dp).height(48.dp)) { Text("Cancel", fontSize = 16.sp) }
                 }
@@ -145,7 +148,7 @@ fun ListeningOverlay(quip: String, analysing: Boolean = false, mic: MicState? = 
 }
 
 @Composable
-private fun ListeningBadge(ring: Float, pulse: Float, size: androidx.compose.ui.unit.Dp, badge: androidx.compose.ui.unit.Dp, progress: Float? = null, wave: Boolean = false) {
+private fun ListeningBadge(ring: Float, pulse: Float, size: androidx.compose.ui.unit.Dp, badge: androidx.compose.ui.unit.Dp, progress: Float? = null, wave: Boolean = false, onTap: (() -> Unit)? = null) {
     Box(Modifier.size(size), Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             if (progress != null) {                              // the countdown: a ring that empties as the microphone's time runs out
@@ -159,7 +162,7 @@ private fun ListeningBadge(ring: Float, pulse: Float, size: androidx.compose.ui.
                 drawCircle((if (k == 1) GREEN else Cal.steel).copy(alpha = (1f - f) * 0.5f), this.size.minDimension / 2 * (0.5f + 0.5f * f), center, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
             }
         }
-        Box(Modifier.size(badge * 1.1f).scale(pulse).clip(androidx.compose.foundation.shape.CircleShape).background(Cal.steel), Alignment.Center) { if (wave) WaveGlyph(badge * 0.5f) else SvgIcon(listOf(IconOp("M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM6 11a6 6 0 0012 0M12 17v4", stroke = Color.White, sw = 2f)), 24f, 24f, badge * 0.55f) }
+        Box(Modifier.size(badge * 1.1f).scale(pulse).clip(androidx.compose.foundation.shape.CircleShape).background(Cal.steel).then(if (onTap != null) Modifier.clickable { onTap() } else Modifier), Alignment.Center) { if (wave) WaveGlyph(badge * 0.5f) else SvgIcon(listOf(IconOp("M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM6 11a6 6 0 0012 0M12 17v4", stroke = Color.White, sw = 2f)), 24f, 24f, badge * 0.55f) }
     }
 }
 
@@ -220,5 +223,28 @@ private fun MicPanel(m: MicState, height: androidx.compose.ui.unit.Dp) {
             }
         }
         if (quiet) Text("Very quiet: move closer", fontSize = 14.sp, color = Color(0xFFB45309), textAlign = TextAlign.Center)
+    }
+}
+
+
+/** The Recognise page before listening starts: the microphone stays off until the person presses the microphone. */
+@Composable
+fun RecogniseIdle(onStart: () -> Unit, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.SolidColor(Cal.bg)).padding(28.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text("Press the microphone to recognise a song that is already stored in the Chord-A-Licious song library", fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = Cal.text, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(36.dp))
+            Box(Modifier.size(220.dp), Alignment.Center) {
+                Box(Modifier.size(220.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Cal.steel.copy(alpha = 0.12f)))
+                Box(Modifier.size(168.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Cal.steel.copy(alpha = 0.18f)))
+                Box(Modifier.size(124.dp).shadow(10.dp, androidx.compose.foundation.shape.CircleShape, spotColor = Cal.steel).clip(androidx.compose.foundation.shape.CircleShape).background(Cal.steel).clickable { onStart() }, Alignment.Center) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalGlyphInk provides Color.White) { GlowIcon(60.dp) { c, s -> MicGlyph(c, s) } }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("The microphone is off", fontSize = 14.sp, color = Cal.muted)
+            Spacer(Modifier.height(36.dp))
+            OutlinedButton(onClick = onClose, modifier = Modifier.width(180.dp).height(48.dp)) { Text("Close", fontSize = 16.sp) }
+        }
     }
 }
