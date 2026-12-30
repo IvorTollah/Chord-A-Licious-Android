@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -76,15 +78,19 @@ fun ChordOfTheMoment(modifier: Modifier = Modifier) {
         HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 12.dp) { p ->
             val c = CHORD_FACTS[order[p % n]]
             val shape = remember(c.name) { shapeFor(c.name.replace("♯", "#").replace("♭", "b"), Phrasing.Open) }
-            val card = RoundedCornerShape(18.dp)
-            Box(Modifier.fillMaxWidth(), Alignment.Center) {                      // a playing card: portrait, bright silver edge, the name in two corners
-                Box(Modifier.width(236.dp).height(330.dp).shadow(4.dp, card).clip(card)
-                    .background(androidx.compose.ui.graphics.SolidColor(Cal.card))
-                    .border(1.dp, Cal.border, card)) {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
-                        if (shape != null) ChordDiagram(c.name, shape, false, width = 110.dp, highlight = true)
-                        else Text(c.name, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, modifier = Modifier.padding(vertical = 24.dp))
-                        Text(c.fact, fontSize = 14.sp, color = Cal.text, textAlign = TextAlign.Center, lineHeight = 19.sp)
+            val card = RoundedCornerShape(24.dp)
+            // a wide "sticker": a tilted white tile with the chord, and the fact beside it; the colours come from the phone's wallpaper theme
+            Box(Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(card).background(Cal.cardActive).drawBehind {
+                drawCircle(Cal.steel.copy(alpha = 0.14f), size.height * 0.95f, Offset(size.width * 0.98f, size.height * 1.0f))
+                drawCircle(Cal.steel.copy(alpha = 0.10f), size.height * 1.3f, Offset(size.width * 0.98f, size.height * 1.0f))
+            }.padding(16.dp), Alignment.CenterStart) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(Modifier.graphicsLayer { rotationZ = -4f }.shadow(6.dp, RoundedCornerShape(18.dp), spotColor = Cal.steel).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(10.dp), Alignment.Center) {
+                        if (shape != null) ChordDiagram(c.name, shape, false, width = 88.dp, highlight = true)
+                        else Text(c.name, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, modifier = Modifier.padding(vertical = 24.dp, horizontal = 12.dp))
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(c.fact, fontSize = 14.sp, color = Cal.text, lineHeight = 19.sp)
                         if (c.made) Text("* OK we made this up", fontSize = 11.sp, color = Cal.muted)
                     }
                 }
