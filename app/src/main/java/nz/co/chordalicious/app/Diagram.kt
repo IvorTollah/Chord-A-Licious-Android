@@ -31,7 +31,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.StrokeJoin
 
 @Composable
-fun ChordDiagram(name: String, shape: Shape?, left: Boolean, width: Dp = 84.dp, highlight: Boolean = false, beats: Int? = null, capo: Int = 0, dim: Boolean = false, bold: Boolean = false) {
+fun ChordDiagram(name: String, shape: Shape?, left: Boolean, width: Dp = 84.dp, highlight: Boolean = false, beats: Int? = null, capo: Int = 0, dim: Boolean = false, bold: Boolean = false, dot: Color = Cal.steel) {
     Column(Modifier.alpha(if (dim) 0.55f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {            // one name-row height for every diagram, so a playing chord and its neighbours line up
             Text(name, fontSize = if (highlight) 18.sp else 14.sp, fontWeight = FontWeight.Bold, color = if (highlight) Cal.text else Cal.muted)
@@ -77,9 +77,9 @@ fun ChordDiagram(name: String, shape: Shape?, left: Boolean, width: Dp = 84.dp, 
             if (capo > 0) drawLine(Color(0xFFFB923C), Offset(padL - 3f, top), Offset(padL + gw + 3f, top), 9f, StrokeCap.Round)
             val rad = minOf(sx * (if (bold) 0.47f else 0.4f), fy * (if (bold) 0.47f else 0.4f))
             fun finger(c: Offset, r: Float) {                // a domed fingertip: a soft shadow under it and a shine on it
-                if (!bold) { drawCircle(Cal.steel, r, c); return }
+                if (!bold) { drawCircle(dot, r, c); return }
                 drawCircle(Color.Black.copy(alpha = 0.28f), r, Offset(c.x + r * 0.12f, c.y + r * 0.2f))
-                drawCircle(Cal.steel, r, c)
+                drawCircle(dot, r, c)
                 drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), Offset(c.x - r * 0.3f, c.y - r * 0.35f), r * 0.9f), r, c)
                 drawCircle(Color.Black.copy(alpha = 0.25f), r, c, style = Stroke(r * 0.1f))
             }
@@ -99,7 +99,7 @@ fun ChordDiagram(name: String, shape: Shape?, left: Boolean, width: Dp = 84.dp, 
                     val y = top + (m - base + 0.5f) * fy
                     val x1 = minOf(xOf(ss.min()), xOf(ss.max())); val x2 = maxOf(xOf(ss.min()), xOf(ss.max()))
                     if (bold) drawLine(Color.Black.copy(alpha = 0.28f), Offset(x1 + rad * 0.1f, y + rad * 0.2f), Offset(x2 + rad * 0.1f, y + rad * 0.2f), rad * 1.9f, StrokeCap.Round)
-                    drawLine(Cal.steel, Offset(x1, y), Offset(x2, y), rad * 1.9f, StrokeCap.Round)
+                    drawLine(dot, Offset(x1, y), Offset(x2, y), rad * 1.9f, StrokeCap.Round)
                     if (bold) drawLine(Color.White.copy(alpha = 0.35f), Offset(x1, y - rad * 0.35f), Offset(x2, y - rad * 0.35f), rad * 0.5f, StrokeCap.Round)
                 }
             }

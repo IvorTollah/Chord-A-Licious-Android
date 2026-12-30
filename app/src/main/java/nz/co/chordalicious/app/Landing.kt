@@ -63,7 +63,7 @@ fun BrandPill(modifier: Modifier = Modifier) {
 
 /** Swipe left or right through "Chord of the moment" cards; they also turn over by themselves. */
 @Composable
-fun ChordOfTheMoment(modifier: Modifier = Modifier) {
+fun ChordOfTheMoment(modifier: Modifier = Modifier, tint: Color = Cal.steel, wash: Color = Cal.cardActive) {
     val order = remember { CHORD_FACTS.indices.shuffled() }
     val n = order.size
     val count = 100000                                       // endless in both directions, so it never has to scroll all the way back
@@ -80,14 +80,14 @@ fun ChordOfTheMoment(modifier: Modifier = Modifier) {
             val shape = remember(c.name) { shapeFor(c.name.replace("♯", "#").replace("♭", "b"), Phrasing.Open) }
             val card = RoundedCornerShape(24.dp)
             // a wide "sticker": a tilted white tile with the chord, and the fact beside it; the colours come from the phone's wallpaper theme
-            Box(Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(card).background(Cal.cardActive).drawBehind {
-                drawCircle(Cal.steel.copy(alpha = 0.14f), size.height * 0.95f, Offset(size.width * 0.98f, size.height * 1.0f))
-                drawCircle(Cal.steel.copy(alpha = 0.10f), size.height * 1.3f, Offset(size.width * 0.98f, size.height * 1.0f))
+            Box(Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(card).background(wash).drawBehind {
+                drawCircle(tint.copy(alpha = 0.14f), size.height * 0.95f, Offset(size.width * 0.98f, size.height * 1.0f))
+                drawCircle(tint.copy(alpha = 0.10f), size.height * 1.3f, Offset(size.width * 0.98f, size.height * 1.0f))
             }.padding(16.dp), Alignment.CenterStart) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(Modifier.graphicsLayer { rotationZ = -4f }.shadow(6.dp, RoundedCornerShape(18.dp), spotColor = Cal.steel).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(10.dp), Alignment.Center) {
-                        if (shape != null) ChordDiagram(c.name, shape, false, width = 88.dp, highlight = true)
-                        else Text(c.name, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, modifier = Modifier.padding(vertical = 24.dp, horizontal = 12.dp))
+                    Box(Modifier.graphicsLayer { rotationZ = -4f }.shadow(6.dp, RoundedCornerShape(18.dp), spotColor = tint).clip(RoundedCornerShape(18.dp)).background(Color.White).padding(10.dp), Alignment.Center) {
+                        if (shape != null) ChordDiagram(c.name, shape, false, width = 88.dp, highlight = true, dot = tint)
+                        else Text(c.name, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = tint, modifier = Modifier.padding(vertical = 24.dp, horizontal = 12.dp))
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(c.fact, fontSize = 14.sp, color = Cal.text, lineHeight = 19.sp)

@@ -678,8 +678,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                             val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceAtMost(1f)
                             val ahead = page > playSeg                                     // the chord coming up stays big and bright so it can be learnt in advance
                             val sc = 1f - (if (ahead) 0.12f else 0.3f) * off; scaleX = sc; scaleY = sc; alpha = 1f - (if (ahead) 0.05f else 0.45f) * off
-                            val rel = ((page - pager.currentPage) - pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
-                            rotationZ = -3f * (1f - off) + 2f * rel                       // the playing chord leans like a tilted card, its neighbours lean the other way
+                                            rotationZ = if (page % 2 == 0) -3f else 3f                       // the cards lean left, right, left, right: a little dance as the song plays
                             shadowElevation = 14.dp.toPx() * (1f - off); shape = RoundedCornerShape(16.dp); clip = false; spotShadowColor = Cal.steel; ambientShadowColor = Cal.steel
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
                         }

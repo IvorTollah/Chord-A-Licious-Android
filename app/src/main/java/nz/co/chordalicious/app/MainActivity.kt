@@ -1,6 +1,7 @@
 // Chord-A-Licious for Android - GPL-3.0-or-later
 package nz.co.chordalicious.app
 
+import androidx.compose.ui.graphics.compositeOver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -70,7 +71,8 @@ class MainActivity : ComponentActivity() {
                 dismissButton = { androidx.compose.material3.TextButton(onClick = { crashFile.delete(); crashText.value = "" }) { Text("Close") } })
         }; Surface(Modifier.fillMaxSize(), color = Cal.bg) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { App(api, refresh.intValue, linkCode.value, { linkCode.value = "" }, sharedLink.value) { sharedLink.value = "" } } } } }
     }
-    override fun onResume() { super.onResume(); AppEvents.resume.intValue++ }
+    override fun onResume() { super.onResume(); AppEvents.resume.intValue++; Cal.refreshFromWallpaper(this); Cal.watchWallpaper(this, true) }
+    override fun onPause() { super.onPause(); Cal.watchWallpaper(this, false) }
     // Stripe -> browser -> chordalicious://billing-done lands here: re-check the account.
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); val c = codeOf(intent); val sh = sharedOf(intent); if (c.isNotEmpty()) linkCode.value = c else if (sh.isNotEmpty()) sharedLink.value = sh else refresh.intValue++ }
 }
@@ -559,6 +561,9 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         val half = Int.MAX_VALUE / 2
         val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = half - half % cards.size + homeCardIdx) { Int.MAX_VALUE }
         LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { homeCardIdx = it % cards.size } }   // remembered for when the person comes back to the home screen
+        val curCard = cards[pager.settledPage % cards.size]
+        val tintNow by androidx.compose.animation.animateColorAsState(curCard.tint, androidx.compose.animation.core.tween(450), label = "tintNow")
+        val washNow by androidx.compose.animation.animateColorAsState(curCard.wash, androidx.compose.animation.core.tween(450), label = "washNow")
         androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 12.dp) { page ->
             val i = page % cards.size
             val c = cards[i]
@@ -578,10 +583,10 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
         msg?.let { Text(it, color = Cal.bad) }
         if (recents.isNotEmpty()) {
             Text("Recent", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Cal.muted, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Cal.panel).padding(8.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(washNow.copy(alpha = 0.45f).compositeOver(Cal.panel)).padding(8.dp)) {
                 recents.forEach { r ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(enabled = !busy) { onSong(r) }.padding(vertical = 8.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Cal.cardActive), Alignment.Center) { Text("♪", color = Cal.steel, fontSize = 18.sp) }
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(washNow), Alignment.Center) { Text("♪", color = tintNow, fontSize = 18.sp) }
                         Column(Modifier.weight(1f)) {
                             Text(r.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Cal.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             if (r.artist.isNotBlank()) Text(r.artist, color = Cal.muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -591,7 +596,7 @@ fun HomeScreen(api: Api, me: Me, recents: List<Song>, onSong: (Song) -> Unit, on
             }
         }
         Spacer(Modifier.height(18.dp))
-        ChordOfTheMoment(Modifier.fillMaxWidth())
+        ChordOfTheMoment(Modifier.fillMaxWidth(), tint = tintNow, wash = washNow)
         if (!me.full) {
             Panel(Modifier.fillMaxWidth()) {
                 Text("Go Pro", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

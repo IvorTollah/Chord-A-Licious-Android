@@ -41,6 +41,40 @@ object Cal {
     var good by mutableStateOf(Color(0xFF1B7F4B))
     var bad by mutableStateOf(Color(0xFFB3261E))
     var scheme by mutableStateOf(lightColorScheme())
+    private var wpListener: Any? = null
+    /** Read the wallpaper's own colours (not the system's saved palette, which some phones refresh only now and then) and recolour the app from them. */
+    fun refreshFromWallpaper(ctx: android.content.Context) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 27) {
+                val wc = android.app.WallpaperManager.getInstance(ctx).getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)
+                if (wc != null) {
+                    var best: FloatArray? = null; var bestScore = 0f
+                    for (c in listOfNotNull(wc.primaryColor, wc.secondaryColor, wc.tertiaryColor)) {
+                        val hsv = FloatArray(3); android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+                        val score = hsv[1] * hsv[2]; if (score > bestScore) { bestScore = score; best = hsv }
+                    }
+                    if (best != null && bestScore > 0.08f) {      // a wallpaper with no colour at all (grey) keeps the usual purple
+                        val sat = best[1].coerceIn(0.40f, 0.62f)
+                        fromPrimary(Color(android.graphics.Color.HSVToColor(floatArrayOf(best[0], sat, 0.60f))), null)
+                        return
+                    }
+                }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 31) { val d = androidx.compose.material3.dynamicLightColorScheme(ctx); fromPrimary(d.primary, d) } else fromPrimary(Color(0xFF6750A4), null)
+        } catch (_: Throwable) {}
+    }
+    /** Follow the wallpaper while the app is open: Android tells us when it changes. */
+    fun watchWallpaper(ctx: android.content.Context, on: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < 27) return
+        try {
+            val wm = android.app.WallpaperManager.getInstance(ctx)
+            (wpListener as? android.app.WallpaperManager.OnColorsChangedListener)?.let { wm.removeOnColorsChangedListener(it) }; wpListener = null
+            if (on) {
+                val l = android.app.WallpaperManager.OnColorsChangedListener { _, _ -> refreshFromWallpaper(ctx) }
+                wm.addOnColorsChangedListener(l, android.os.Handler(android.os.Looper.getMainLooper())); wpListener = l
+            }
+        } catch (_: Throwable) {}
+    }
     fun tint(p: Color, amt: Float) = androidx.compose.ui.graphics.lerp(Color.White, p, amt)
     fun fromPrimary(p: Color, s: androidx.compose.material3.ColorScheme?) {
         steel = p; steelDark = androidx.compose.ui.graphics.lerp(p, Color.Black, 0.25f); highlight = p
@@ -71,7 +105,7 @@ private fun poppinsTypography(): Typography {
 fun CalTheme(content: @Composable () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.remember {
-        if (android.os.Build.VERSION.SDK_INT >= 31) { val d = androidx.compose.material3.dynamicLightColorScheme(ctx); Cal.fromPrimary(d.primary, d) } else Cal.fromPrimary(Color(0xFF6750A4), null)
+        Cal.refreshFromWallpaper(ctx)
         0
     }
     MaterialTheme(colorScheme = Cal.scheme, typography = poppinsTypography(), content = content)
