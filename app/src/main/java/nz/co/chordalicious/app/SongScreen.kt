@@ -1007,7 +1007,7 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
     }
     magnify?.let { (nm, sh) ->
         AlertDialog(onDismissRequest = { magnify = null }, containerColor = Cal.panel, confirmButton = { TextButton(onClick = { magnify = null }) { Text("Close") } },
-            text = { Box(Modifier.fillMaxWidth(), Alignment.Center) { ChordDiagram(nm, sh, left, width = 240.dp, highlight = true, capo = capo) } })
+            text = { Box(Modifier.fillMaxWidth(), Alignment.Center) { TiltCard(-3f) { ChordDiagram(nm, sh, left, width = 240.dp, highlight = true, capo = capo, bold = true) } } })
     }
     androidx.activity.compose.BackHandler(enabled = !showOptions && editBar == null && editSound == null && slowFor == null && slowMany == null) { onBack() }
     androidx.activity.compose.BackHandler(enabled = slowArmed && slowMany == null && slowFor == null) { slowArmed = false; slowSel = emptySet() }
@@ -1064,12 +1064,12 @@ fun ResultScreen(api: Api, songIn: Song, full: Boolean, queue: QueueCtl? = null,
                     }
                     if (buskerShape == 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
                         Box(Modifier.combinedClickable(onClick = {}, onLongClick = { editBar = cur }, onDoubleClick = { if (!playing) magnify = shown(cur, nowLab) to shapeAt(cur, nowLab) })) {
-                            ChordDiagram(shown(cur, nowLab), shapeAt(cur, nowLab), left, width = nowW, highlight = true, beats = beatsLeft, capo = capo)
+                            TiltCard(if (cur % 2 == 0) -3f else 3f) { ChordDiagram(shown(cur, nowLab), shapeAt(cur, nowLab), left, width = nowW, highlight = true, beats = beatsLeft, capo = capo, bold = true) }
                         }
                         if (ni >= 0) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("NEXT", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Cal.steel, letterSpacing = 1.sp)
                             Box(Modifier.combinedClickable(onClick = {}, onLongClick = { editBar = ni }, onDoubleClick = { if (!playing) magnify = shown(ni, label(ni)) to shapeAt(ni, label(ni)) })) {
-                                ChordDiagram(shown(ni, label(ni)), shapeAt(ni, label(ni)), left, width = if (side) nextW else 100.dp, capo = capo)
+                                TiltCard(if (ni % 2 == 0) -3f else 3f) { ChordDiagram(shown(ni, label(ni)), shapeAt(ni, label(ni)), left, width = if (side) nextW else 100.dp, capo = capo, bold = true) }
                             }
                         }
                     }
@@ -1720,4 +1720,13 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.boxRelief(seed: Int, tint: 
     val w = 2.dp.toPx()
     drawLine(Color.White.copy(alpha = 0.85f), Offset(8.dp.toPx(), w), Offset(size.width - 8.dp.toPx(), w), w, androidx.compose.ui.graphics.StrokeCap.Round)
     drawLine(tint.copy(alpha = 0.30f), Offset(6.dp.toPx(), size.height - w * 1.2f), Offset(size.width - 6.dp.toPx(), size.height - w * 1.2f), w * 1.6f, androidx.compose.ui.graphics.StrokeCap.Round)
+}
+
+
+/** A chord diagram on its own white card, leaning a little with a soft coloured shadow. */
+@Composable
+fun TiltCard(angle: Float, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(Modifier.graphicsLayer { rotationZ = angle; shadowElevation = 10.dp.toPx(); this.shape = shape; clip = false; spotShadowColor = Cal.steel; ambientShadowColor = Cal.steel }
+        .background(Color.White, shape).border(2.dp, Cal.steel.copy(alpha = 0.5f), shape).padding(6.dp), Alignment.Center) { content() }
 }
